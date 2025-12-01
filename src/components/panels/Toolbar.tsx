@@ -1,0 +1,490 @@
+/**
+ * Top toolbar with actions for the workflow editor
+ */
+
+import React, { useEffect, useRef, useCallback, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Button } from '../ui/Button';
+import { Tooltip } from '../ui/Tooltip';
+import { Play, Loader, Image as ImageIcon, HelpCircle, Home, LogOut } from 'lucide-react';
+import { useFlowStore } from '../../stores/flowStore';
+import { useGalleryStore } from '../../stores/galleryStore';
+import { apiClient } from '../../services/api';
+import { authService } from '../../services/auth';
+import { useToastStore } from '../../stores/toastStore';
+import { formatErrorMessage } from '../../utils/errorHandler';
+import { validateWorkflow } from '../../utils/workflowValidation';
+import type { ExecutionResult } from '../../types/comfyui';
+import { extractWorkflowParameters } from '../../utils/imageParameters';
+
+interface ToolbarProps {
+  onShowShortcuts?: () => void;
+}
+
+export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
+  const { nodes, edges, isExecuting, setIsExecuting, updateNodeData } = useFlowStore();
+  const { addExecution, addImagesToExecution } = useGalleryStore();
+  const { toast } = useToastStore();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const handleLogout = useCallback(async () => {
+    setIsLoggingOut(true);
+    try {
+      await authService.logout();
+      navigate('/login', { replace: true });
+    } catch (error) {
+      console.error('Logout failed:', error);
+      // Still navigate to login even if logout request fails
+      navigate('/login', { replace: true });
+    } finally {
+      setIsLoggingOut(false);
+    }
+  }, [navigate]);
+
+  // Create ref for handleExecute to use in keyboard shortcuts
+  const handleExecuteRef = useRef<(() => Promise<void>) | undefined>(undefined);
+
+  const handleExecute = useCallback(async () => {
+    try {
+      setIsExecuting(true);
+
+      // Convert to visual workflow format matching backend expectations
+      const visualWorkflow = {
+        nodes: nodes.map((node) => {
+          const nodeData = node.data;
+          return {
+            id: node.id,
+            type: node.type || nodeData.classType,
+            position: node.position,
+            data: {
+              classType: nodeData.classType,
+              inputs: nodeData.inputs || {},
+            },
+          };
+        }),
+        edges: edges
+          .filter((edge) => edge.source && edge.target && edge.targetHandle)
+          .map((edge) => ({
+            id: edge.id,
+            source: edge.source as string,
+            target: edge.target as string,
+            // Backend can handle missing sourceHandle (defaults to output index 0)
+            // but TypeScript requires string, so use empty string which backend treats as None
+            sourceHandle: edge.sourceHandle || '',
+            targetHandle: edge.targetHandle || '',
+          })),
+      };
+
+      // Validate workflow before execution
+      const validation = validateWorkflow(visualWorkflow, {
+        requireNodes: true,
+        minNodes: 1,
+        checkConnections: true,
+      });
+
+      if (!validation.valid) {
+        const errorMessages = validation.errors.map((e) => e.message).join('. ');
+        toast.error(`Workflow validation failed: ${errorMessages}`, 8000);
+        
+        // Show warnings if any
+        if (validation.warnings.length > 0) {
+          const warningMessages = validation.warnings.map((w) => w.message).join('. ');
+          toast.info(`Warnings: ${warningMessages}`, 6000);
+        }
+        
+        setIsExecuting(false);
+        return;
+      }
+
+      // Show warnings if any (but allow execution)
+      if (validation.warnings.length > 0) {
+        const warningMessages = validation.warnings.map((w) => w.message).join('. ');
+        toast.info(`Note: ${warningMessages}`, 5000);
+      }
+
+      // Execute workflow with waitForCompletion=true to get immediate results
+      const result = await apiClient.executeWorkflow(visualWorkflow, true, true);
+
+      // Handle nested result structure from Celery task (when wait_for_completion=true)
+      // Backend returns: { status, task_id, result: { execution: { b2_uploads } }, images }
+      // Or direct ExecutionResult: { execution: { b2_uploads }, prompt_id }
+      type CeleryTaskResult = {
+        status?: string;
+        task_id?: string;
+        result?: ExecutionResult;
+        images?: Array<{ url: string; node_id?: string }>;
+      };
+      
+      const taskResult = result as ExecutionResult | CeleryTaskResult;
+      const executionData = 
+        ('result' in taskResult && taskResult.result?.execution) 
+        || ('execution' in taskResult ? taskResult.execution : undefined);
+      const b2Uploads = executionData?.b2_uploads;
+      const executionStatus = executionData?.status || ('status' in taskResult ? taskResult.status : undefined);
+      const promptId: string | undefined = 
+        ('prompt_id' in taskResult && taskResult.prompt_id) 
+        || ('result' in taskResult && taskResult.result?.prompt_id)
+        || undefined;
+      const executionTime = executionData?.execution_time;
+
+      // Check if we got a task_id and need to poll for completion
+      if ('task_id' in taskResult && taskResult.task_id && executionStatus !== 'completed') {
+        // Poll for task completion
+        try {
+          const polledResult = await apiClient.pollTaskStatus(
+            taskResult.task_id,
+            2000, // 2 second interval
+            300, // Max 10 minutes
+            (status) => {
+              // Update progress
+              if (status.message) {
+                toast.info(status.message, 3000);
+              }
+            }
+          );
+          
+          // Process polled result
+          const polledExecutionData = polledResult.execution;
+          const polledB2Uploads = polledExecutionData?.b2_uploads;
+          const polledPromptId = polledResult.prompt_id;
+          const polledExecutionTime = polledExecutionData?.execution_time;
+          
+          // Process images from polled result
+          if (polledB2Uploads) {
+            await processExecutionImages(
+              polledB2Uploads,
+              polledPromptId,
+              polledExecutionTime
+            );
+          } else {
+            toast.success('Workflow executed successfully!', 4000);
+          }
+        } catch (pollError) {
+          // Polling failed - format and throw error
+          const errorMessage = formatErrorMessage(pollError);
+          const pollErrorObj = new Error(`Workflow execution failed: ${errorMessage}`);
+          throw pollErrorObj;
+        }
+      } else {
+        // Process immediate result
+        if (executionStatus === 'completed' && b2Uploads) {
+          await processExecutionImages(b2Uploads, promptId, executionTime);
+        } else if (executionStatus === 'completed') {
+          toast.success('Workflow executed successfully!', 4000);
+        } else if (promptId) {
+          toast.info(`Workflow submitted. Prompt ID: ${promptId}`, 5000);
+        } else if ('task_id' in taskResult && taskResult.task_id) {
+          toast.info(`Workflow execution queued. Task ID: ${taskResult.task_id}`, 5000);
+        } else {
+          toast.info('Workflow execution started', 3000);
+        }
+      }
+    } catch (error) {
+      console.error('Execution error:', error);
+      const errorMessage = formatErrorMessage(error);
+      
+      // Provide more context based on error type
+      let displayMessage = errorMessage;
+      if (error instanceof Error && 'taskId' in error) {
+        displayMessage = `Workflow execution failed (Task ID: ${(error as { taskId: string }).taskId}): ${errorMessage}`;
+      } else if (errorMessage.includes('timeout')) {
+        displayMessage = `Workflow execution timed out. The workflow may still be processing. Please check the task status or try again.`;
+      } else if (errorMessage.includes('Rate limit')) {
+        displayMessage = `Rate limit exceeded. Please wait a moment before trying again.`;
+      }
+      
+      toast.error(`Execution failed: ${displayMessage}`, 10000);
+    } finally {
+      setIsExecuting(false);
+    }
+    
+    // Helper function to process execution images
+    async function processExecutionImages(
+      uploads: Record<string, {
+        type: string;
+        uploads: Array<{
+          url: string;
+          size?: number;
+          filename?: string;
+          b2_key?: string;
+        }>;
+      }>,
+      promptId?: string,
+      executionTime?: number
+    ) {
+      let imageCount = 0;
+      const galleryImages: Array<{
+        url: string;
+        filename?: string;
+        size?: number;
+        nodeId: string;
+        nodeLabel?: string;
+        parameters?: import('../../utils/imageParameters').ImageGenerationParameters;
+      }> = [];
+      
+      // Update nodes with image URLs and collect images for gallery
+      console.log('Processing b2_uploads:', uploads);
+      console.log('Available node IDs:', nodes.map(n => ({ id: n.id, classType: n.data.classType })));
+      
+      Object.entries(uploads).forEach(([nodeId, uploadData]) => {
+        const typedUploadData = uploadData as {
+          type: string;
+          uploads: Array<{
+            url: string;
+            size?: number;
+            filename?: string;
+            b2_key?: string;
+          }>;
+        };
+        
+        if (typedUploadData.type === 'images' && typedUploadData.uploads.length > 0) {
+          // Get the first image URL (or all if needed)
+          const imageUrl = typedUploadData.uploads[0]?.url;
+          if (imageUrl) {
+            // Check if node exists in current workflow (try both string and numeric ID matching)
+            let node = nodes.find(n => n.id === nodeId);
+            
+            // If not found, try matching as string (in case backend returns numeric as string)
+            if (!node && !isNaN(Number(nodeId))) {
+              node = nodes.find(n => String(n.id) === String(nodeId));
+            }
+            
+            // If still not found, try to find SaveImage nodes (most likely to have outputs)
+            // This handles the case where ComfyUI reassigns node IDs
+            if (!node) {
+              const saveImageNodes = nodes.filter(n => 
+                n.data.classType === 'SaveImage' || 
+                n.data.classType === 'PreviewImage' ||
+                n.data.classType === 'ImageOutput'
+              );
+              // Use the last SaveImage node (most likely the output node)
+              if (saveImageNodes.length > 0) {
+                node = saveImageNodes[saveImageNodes.length - 1];
+                console.log(`Matched ComfyUI node ${nodeId} to frontend node ${node.id} (${node.data.classType})`);
+              }
+            }
+            
+            if (node) {
+              const currentNode = node; // Capture for closure
+              // Store image URL in node data using the actual node ID
+              updateNodeData(currentNode.id, {
+                ...currentNode.data,
+                imageUrl,
+                imageUrls: typedUploadData.uploads.map((upload: { url: string }) => upload.url), // Store all images
+              });
+              imageCount += typedUploadData.uploads.length;
+              console.log(`Updated node ${currentNode.id} with ${typedUploadData.uploads.length} image(s)`);
+              
+              // Extract generation parameters from workflow
+              const parameters = extractWorkflowParameters(nodes, currentNode.id);
+              
+              // Collect images for gallery with parameters
+              typedUploadData.uploads.forEach((upload: { url: string; filename?: string; size?: number }) => {
+                galleryImages.push({
+                  url: upload.url,
+                  filename: upload.filename,
+                  size: upload.size,
+                  nodeId: currentNode.id,
+                  nodeLabel: currentNode.data.label || currentNode.data.classType,
+                  parameters: parameters,
+                });
+              });
+            } else {
+              console.warn(`Node ${nodeId} not found in workflow. Available node IDs:`, nodes.map(n => n.id));
+              
+              // Still add to gallery even if node not found
+              // Try to extract parameters anyway
+              const fallbackNode = nodes.find(n => n.id === nodeId);
+              const parameters = fallbackNode 
+                ? extractWorkflowParameters(nodes, nodeId)
+                : undefined;
+              
+              typedUploadData.uploads.forEach((upload: { url: string; filename?: string; size?: number }) => {
+                galleryImages.push({
+                  url: upload.url,
+                  filename: upload.filename,
+                  size: upload.size,
+                  nodeId,
+                  nodeLabel: nodeId,
+                  parameters: parameters,
+                });
+              });
+            }
+          }
+        }
+      });
+      
+      // Save to gallery store
+      if (galleryImages.length > 0) {
+        const executionId = addExecution({
+          workflowName: undefined, // Could be enhanced to save workflow name
+          images: [],
+          promptId: promptId,
+          status: 'completed',
+          executionTime: executionTime,
+        });
+        
+        addImagesToExecution(executionId, galleryImages);
+      }
+      
+      if (imageCount > 0) {
+        toast.success(
+          `Workflow executed successfully! ${imageCount} image${imageCount > 1 ? 's' : ''} ${imageCount > 1 ? 'are' : 'is'} now displayed in the nodes. Check the Gallery to view all outputs.`,
+          6000
+        );
+      } else {
+        toast.success('Workflow executed successfully!', 4000);
+      }
+    }
+  }, [nodes, edges, setIsExecuting, updateNodeData, addExecution, addImagesToExecution, toast]);
+
+  // Update ref when handleExecute changes
+  useEffect(() => {
+    handleExecuteRef.current = handleExecute;
+  }, [handleExecute]);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      // Ctrl/Cmd + Enter to execute
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+        event.preventDefault();
+        if (nodes.length > 0 && !isExecuting && handleExecuteRef.current) {
+          handleExecuteRef.current();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [nodes.length, isExecuting]);
+
+  return (
+    <div className="h-16 bg-card/95 backdrop-blur-sm border-b border-border/50 shadow-sm px-6 flex items-center justify-between">
+      {/* Left side - branding */}
+      <div className="flex items-center gap-3">
+        <Tooltip content="Go to homepage" side="bottom" delay={200}>
+          <button
+            onClick={() => navigate('/')}
+            className="w-9 h-9 rounded-lg bg-gradient-to-br from-primary to-primary/80 flex items-center justify-center hover:from-primary/90 hover:to-primary/70 transition-all duration-200 cursor-pointer shadow-sm hover:shadow-md hover:scale-105 active:scale-95 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-card"
+            aria-label="Go to homepage"
+          >
+            <svg className="w-5 h-5 text-white transition-transform duration-200 group-hover:scale-110" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+          </button>
+        </Tooltip>
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-xl font-bold tracking-tight text-foreground select-none">
+            DreamFlow
+          </h1>
+        </div>
+        {/* Keyboard Shortcuts Help Button */}
+        {onShowShortcuts && (
+          <Tooltip content="Keyboard shortcuts (Press ?)" side="bottom" delay={300}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onShowShortcuts}
+              className="gap-1.5 hover:bg-accent/50 hover:scale-105 active:scale-95 transition-all duration-200 focus:ring-2 focus:ring-primary focus:ring-offset-2"
+            >
+              <HelpCircle className="w-4 h-4 transition-transform duration-200 group-hover:scale-110" />
+            </Button>
+          </Tooltip>
+        )}
+      </div>
+
+      {/* Right side - actions */}
+      <div className="flex items-center gap-1.5 relative">
+        {/* Secondary Actions Group */}
+        <div className="flex items-center gap-1.5 pr-2 border-r border-border/50">
+          {/* Browse Presets Button */}
+          <Tooltip content="Browse Workflow Presets" side="bottom" delay={300}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => navigate('/')}
+              className="gap-1.5 hover:bg-accent/50 hover:scale-105 active:scale-95 transition-all duration-200 focus:ring-2 focus:ring-primary focus:ring-offset-2"
+            >
+              <Home className="w-4 h-4 transition-transform duration-200 group-hover:scale-110" />
+              <span className="font-medium">Browse Workflow Templates</span>
+            </Button>
+          </Tooltip>
+
+          {/* Gallery Button */}
+          <Tooltip content="View generated images (Gallery)" side="bottom" delay={300}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                // Save current preset ID to localStorage before navigating to gallery
+                const presetId = searchParams.get('preset');
+                if (presetId) {
+                  localStorage.setItem('last-preset-id', presetId);
+                }
+                navigate('/gallery');
+              }}
+              className="gap-1.5 hover:bg-accent/50 hover:scale-105 active:scale-95 transition-all duration-200 focus:ring-2 focus:ring-primary focus:ring-offset-2"
+            >
+              <ImageIcon className="w-4 h-4 transition-transform duration-200 group-hover:scale-110" />
+              <span className="font-medium">Gallery</span>
+            </Button>
+          </Tooltip>
+
+          {/* Logout Button */}
+          <Tooltip content="Sign out" side="bottom" delay={300}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleLogout}
+              disabled={isLoggingOut}
+              className="gap-1.5 hover:bg-accent/50 hover:scale-105 active:scale-95 transition-all duration-200 focus:ring-2 focus:ring-primary focus:ring-offset-2"
+            >
+              <LogOut className="w-4 h-4 transition-transform duration-200 group-hover:scale-110" />
+              <span className="font-medium">Logout</span>
+            </Button>
+          </Tooltip>
+        </div>
+
+        {/* Primary Actions Group */}
+        <div className="flex items-center gap-1.5">
+          <Tooltip 
+            content={
+              nodes.length === 0 
+                ? "Add nodes to execute workflow" 
+                : isExecuting 
+                  ? "Workflow is executing..." 
+                  : "Execute workflow (Ctrl/Cmd + Enter)"
+            } 
+            side="bottom" 
+            delay={300}
+            maxWidth={180}
+          >
+            <Button
+              variant="default"
+              size="sm"
+              onClick={handleExecute}
+              disabled={nodes.length === 0 || isExecuting}
+              className="gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold shadow-md hover:shadow-lg hover:scale-105 active:scale-95 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 min-w-[100px] focus:ring-2 focus:ring-primary focus:ring-offset-2"
+            >
+              {isExecuting ? (
+                <>
+                  <Loader className="w-4 h-4 animate-spin" />
+                  <span>Executing...</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-4 h-4 transition-transform duration-200 group-hover:scale-110" />
+                  <span>Execute</span>
+                </>
+              )}
+            </Button>
+          </Tooltip>
+        </div>
+      </div>
+    </div>
+  );
+};
+

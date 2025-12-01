@@ -1,0 +1,48 @@
+# Fly.io configuration for Workflow Editor
+# Copy this file to fly.toml and customize as needed
+
+app = "workflow-editor"
+primary_region = "iad"  # Washington DC - good for US East Coast
+
+[build]
+  dockerfile = "Dockerfile"
+  # Pass VITE_API_BASE_URL as build arg from secrets
+  # Fly.io secrets are available as environment variables during build
+  [build.args]
+    VITE_API_BASE_URL = "https://aidreambees-backend.fly.dev"
+
+[env]
+  # Runtime environment variables (if needed)
+  # Note: Vite variables must be set at build time, not runtime
+
+[http_service]
+  internal_port = 80
+  force_https = true
+  auto_stop_machines = true
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    timeout = "5s"
+    path = "/health"
+    protocol = "http"
+    tls_skip_verify = false
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory_mb = 256
+  swap_size_mb = 128
+
+[deploy]
+  strategy = "rolling"
+  max_unavailable = 1
+
+# Process definition
+[[processes]]
+  app = "nginx -g 'daemon off;'"
+

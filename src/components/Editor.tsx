@@ -1,0 +1,375 @@
+/**
+ * Main workflow editor component with React Flow
+ */
+
+import React, { useCallback, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import {
+  ReactFlow,
+  Background,
+  Controls,
+  MiniMap,
+  addEdge,
+  BackgroundVariant,
+  type Connection,
+  type NodeTypes,
+  type EdgeTypes,
+  type Node,
+  type NodeChange,
+  type Edge as ReactFlowEdge,
+  type ReactFlowInstance,
+  type OnInit,
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+
+import { useFlowStore } from '../stores/flowStore';
+import { ComfyNode } from './nodes/ComfyNode';
+import { ColoredEdge } from './edges/ColoredEdge';
+import { Toolbar } from './panels/Toolbar';
+import { KeyboardShortcutsHelp } from './ui/KeyboardShortcutsHelp';
+import { CheckpointSelectorModal } from './ui/CheckpointSelectorModal';
+import { CheckpointModalProvider, useCheckpointModal } from '../contexts/CheckpointModalContext';
+import { apiClient } from '../services/api';
+import type { ComfyNodeData } from '../types/comfyui';
+import type { VisualWorkflow } from '../types/comfyui';
+
+type ComfyNodeType = Node<ComfyNodeData>;
+
+const nodeTypes: NodeTypes = {
+  comfyNode: ComfyNode,
+};
+
+const edgeTypes: EdgeTypes = {
+  smoothstep: ColoredEdge,
+};
+
+const EditorContent: React.FC = () => {
+  const [searchParams] = useSearchParams();
+  const {
+    nodes,
+    edges,
+    onNodesChange,
+    onEdgesChange,
+    setEdges,
+    setNodeTypes,
+    setSelectedNode,
+    clearWorkflow,
+    loadWorkflow,
+  } = useFlowStore();
+
+  const [showShortcutsHelp, setShowShortcutsHelp] = React.useState(false);
+  const { isOpen, onSelect, currentValue, closeModal } = useCheckpointModal();
+  const reactFlowInstance = useRef<ReactFlowInstance<ComfyNodeType, ReactFlowEdge> | null>(null);
+  const previousNodeCount = useRef<number>(0);
+  const lastPresetIdRef = useRef<string | null>(null);
+
+  // Fit view when workflow is loaded (e.g., after loading a preset)
+  // This triggers when nodes are added in bulk (preset load), not on individual node additions
+  useEffect(() => {
+    const currentCount = nodes.length;
+    const previousCount = previousNodeCount.current;
+    
+    // Only fit view if:
+    // 1. We have nodes
+    // 2. The instance is ready
+    // 3. Either going from 0 to many nodes (new workflow) or a significant change (preset load)
+    if (currentCount > 0 && reactFlowInstance.current) {
+      const isNewWorkflow = previousCount === 0 && currentCount > 0;
+      const isSignificantChange = Math.abs(currentCount - previousCount) >= 3; // Preset load usually adds multiple nodes
+      
+      if (isNewWorkflow || isSignificantChange) {
+        // Small delay to ensure DOM is updated and layout is complete
+        const timeoutId = setTimeout(() => {
+          reactFlowInstance.current?.fitView({
+            padding: 0.2, // 20% padding around nodes for better visual breathing room
+            maxZoom: 1.5, // Prevent zooming in too much
+            minZoom: 0.3, // Allow zooming out to see large workflows
+            duration: 400, // Smooth animation
+          });
+        }, 150);
+        previousNodeCount.current = currentCount;
+        return () => clearTimeout(timeoutId);
+      }
+    }
+    
+    previousNodeCount.current = currentCount;
+  }, [nodes.length]);
+
+  // Load node types from API on mount
+  useEffect(() => {
+    const loadNodeTypes = async () => {
+      try {
+        const types = await apiClient.getNodeTypes();
+        setNodeTypes(types);
+      } catch (error) {
+        console.error('Failed to load node types:', error);
+        alert('Failed to load node types. Please check your connection to the backend.');
+      }
+    };
+
+    loadNodeTypes();
+  }, [setNodeTypes]);
+
+  // Load preset workflow from URL query parameter
+  useEffect(() => {
+    const presetId = searchParams.get('preset');
+    const checkpointParam = searchParams.get('checkpoint');
+    const checkpoint = checkpointParam || sessionStorage.getItem('selectedCheckpoint');
+    
+    // Load preset if we have a preset ID and it's different from the last one loaded
+    if (presetId && presetId !== lastPresetIdRef.current) {
+      lastPresetIdRef.current = presetId;
+      
+      const loadPreset = async () => {
+        try {
+          // Clear existing nodes before loading new preset
+          clearWorkflow();
+          
+          const preset = await apiClient.getPreset(presetId);
+          
+          // Validate preset data
+          if (!preset) {
+            throw new Error('Preset data is missing');
+          }
+
+          // Handle both database presets (workflow_json) and legacy presets (direct workflow)
+          let workflow: VisualWorkflow;
+          if (preset.workflow_json) {
+            // Database preset format
+            workflow = preset.workflow_json;
+          } else {
+            // Legacy preset format (workflow is the response itself)
+            // Check if the preset response itself has nodes and edges
+            const presetData = preset as unknown as Record<string, unknown>;
+            if (presetData.nodes && presetData.edges && 
+                Array.isArray(presetData.nodes) && Array.isArray(presetData.edges)) {
+              workflow = presetData as unknown as VisualWorkflow;
+            } else {
+              throw new Error('Preset workflow data is missing or invalid format');
+            }
+          }
+
+          // If checkpoint is provided, update CheckpointLoaderSimple nodes
+          if (checkpoint && workflow.nodes) {
+            workflow.nodes = workflow.nodes.map((node) => {
+              if (node.data?.classType === 'CheckpointLoaderSimple' || node.type === 'CheckpointLoaderSimple') {
+                return {
+                  ...node,
+                  data: {
+                    ...node.data,
+                    inputs: {
+                      ...node.data?.inputs,
+                      ckpt_name: checkpoint,
+                    },
+                  },
+                };
+              }
+              return node;
+            });
+          }
+
+          loadWorkflow(workflow);
+        } catch (error) {
+          console.error('Failed to load preset:', error);
+          const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+          alert(`Failed to load preset: ${errorMessage}`);
+          // Reset the ref so user can try again
+          lastPresetIdRef.current = null;
+        }
+      };
+
+      loadPreset();
+    } else if (!presetId) {
+      // Reset ref when no preset is in URL
+      lastPresetIdRef.current = null;
+    }
+  }, [searchParams, loadWorkflow, clearWorkflow]);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      // Check if user is typing in an input field
+      const activeElement = document.activeElement;
+      const isInputFocused = activeElement && (
+        activeElement.tagName === 'INPUT' ||
+        activeElement.tagName === 'TEXTAREA' ||
+        activeElement.tagName === 'SELECT' ||
+        (activeElement instanceof HTMLElement && activeElement.isContentEditable)
+      );
+
+      // Delete selected nodes (Delete or Backspace)
+      // Only process if not typing in an input field
+      if ((event.key === 'Delete' || event.key === 'Backspace') && !event.metaKey && !event.ctrlKey && !isInputFocused) {
+        const selectedNodes = nodes.filter(node => node.selected);
+        if (selectedNodes.length > 0) {
+          event.preventDefault();
+          // Remove selected nodes and their edges
+          const selectedNodeIds = new Set(selectedNodes.map(n => n.id));
+          const newEdges = edges.filter((e: ReactFlowEdge) => 
+            e.source && e.target && !selectedNodeIds.has(e.source) && !selectedNodeIds.has(e.target)
+          );
+          const changes: NodeChange[] = selectedNodes.map((n) => ({ type: 'remove', id: n.id }));
+          onNodesChange(changes);
+          setEdges(newEdges);
+          setSelectedNode(null);
+        }
+      }
+
+      // Select all (Cmd/Ctrl + A)
+      if ((event.metaKey || event.ctrlKey) && event.key === 'a') {
+        event.preventDefault();
+        const changes: NodeChange[] = nodes.map((n) => ({ type: 'select', id: n.id, selected: true }));
+        onNodesChange(changes);
+      }
+
+      // Deselect all (Escape)
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        const changes: NodeChange[] = nodes.map((n) => ({ type: 'select', id: n.id, selected: false }));
+        onNodesChange(changes);
+        setSelectedNode(null);
+      }
+
+      // Clear workflow (Cmd/Ctrl + Shift + Delete)
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key === 'Delete') {
+        event.preventDefault();
+        if (confirm('Are you sure you want to clear the entire workflow?')) {
+          clearWorkflow();
+        }
+      }
+
+      // Show keyboard shortcuts help (?)
+      if (event.key === '?' && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+        event.preventDefault();
+        setShowShortcutsHelp(prev => !prev);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [nodes, edges, onNodesChange, setEdges, setSelectedNode, clearWorkflow]);
+
+  const onConnect = useCallback(
+    (connection: Connection) => {
+      const newEdge = addEdge(
+        {
+          ...connection,
+          type: 'smoothstep', // Use smoothstep routing to avoid node content
+        },
+        edges
+      );
+      setEdges(newEdge);
+    },
+    [edges, setEdges]
+  );
+
+  const onNodeClick = useCallback(
+    (_: React.MouseEvent, node: Node) => {
+      // Cast to ComfyNode since we only have one node type
+      setSelectedNode(node as ComfyNodeType);
+    },
+    [setSelectedNode]
+  );
+
+  const onPaneClick = useCallback(() => {
+    setSelectedNode(null);
+  }, [setSelectedNode]);
+
+  const onInit = useCallback<OnInit<ComfyNodeType, ReactFlowEdge>>((instance) => {
+    reactFlowInstance.current = instance;
+  }, []);
+
+  return (
+    <div className="flex flex-col h-screen bg-background">
+      <Toolbar onShowShortcuts={() => setShowShortcutsHelp(true)} />
+      
+      <div className="flex-1 flex overflow-hidden">
+        {/* Center - React Flow Canvas */}
+        <div className="flex-1 relative">
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onConnect={onConnect}
+            onNodeClick={onNodeClick}
+            onPaneClick={onPaneClick}
+            onInit={onInit}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            fitView
+            fitViewOptions={{
+              padding: 0.2,
+              maxZoom: 1.5,
+              minZoom: 0.3,
+            }}
+            snapToGrid
+            snapGrid={[15, 15]}
+            defaultEdgeOptions={{
+              type: 'smoothstep', // Use smoothstep routing to avoid node content
+              animated: false,
+              style: { 
+                strokeWidth: 2,
+                zIndex: 1, // Ensure edges render behind nodes
+                strokeLinecap: 'round',
+                strokeLinejoin: 'round',
+              },
+              markerEnd: {
+                type: 'arrowclosed' as const,
+              },
+            }}
+            connectionLineStyle={{
+              stroke: 'hsl(var(--primary))',
+              strokeWidth: 2,
+              zIndex: 1,
+            }}
+          >
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={15}
+              size={1}
+              color="hsl(var(--muted-foreground))"
+            />
+            <Controls />
+            <MiniMap
+              nodeColor={(node) => {
+                const data = node.data as ComfyNodeData;
+                const classType = data.classType;
+                if (classType.includes('Loader')) return '#3b82f6';
+                if (classType.includes('Sampler')) return '#a855f7';
+                if (classType.includes('CLIP')) return '#22c55e';
+                if (classType.includes('VAE')) return '#f97316';
+                return '#6b7280';
+              }}
+              maskColor="rgba(0, 0, 0, 0.1)"
+            />
+          </ReactFlow>
+        </div>
+
+      </div>
+
+      {/* Keyboard Shortcuts Help */}
+      <KeyboardShortcutsHelp
+        isOpen={showShortcutsHelp}
+        onClose={() => setShowShortcutsHelp(false)}
+      />
+
+      {/* Checkpoint Selector Modal */}
+      <CheckpointSelectorModal
+        isOpen={isOpen}
+        onClose={closeModal}
+        onSelect={onSelect || (() => {})}
+        currentValue={currentValue}
+      />
+    </div>
+  );
+};
+
+export const Editor: React.FC = () => {
+  return (
+    <CheckpointModalProvider>
+      <EditorContent />
+    </CheckpointModalProvider>
+  );
+};
+
