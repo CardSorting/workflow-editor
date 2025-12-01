@@ -277,17 +277,36 @@ The editor communicates with the Django backend via these endpoints:
 
 ### CORS Configuration
 
-Ensure Django backend has CORS configured for the editor domain:
+The backend uses **pattern-based CORS** for on-demand Cloud Run deployments. This automatically allows all Cloud Run services (*.run.app) to access the API.
+
+#### For Cloud Run Deployments (Recommended)
+
+The backend automatically allows all Cloud Run origins matching the pattern `*.run.app`:
 
 ```python
-# backend/config/settings/base.py
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",  # Development
-    "https://editor.yourdomain.com",  # Production
+# backend/config/settings/production.py
+# Pattern-based CORS for Cloud Run (automatically configured)
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^https://.*\.run\.app$",  # All Cloud Run services
 ]
 
 CORS_ALLOW_CREDENTIALS = True
 ```
+
+No additional configuration needed for Cloud Run deployments - your workflow-editor will work automatically!
+
+#### For Static Deployments
+
+If deploying to a static domain (not Cloud Run), add your domain to static origins:
+
+```python
+# backend/config/settings/production.py
+CORS_ALLOWED_ORIGINS = [
+    "https://editor.yourdomain.com",  # Your static domain
+]
+```
+
+See [Dynamic CORS Handling](https://github.com/CardSorting/decentralized_compute_cluster/blob/main/docs/integration/DYNAMIC_CORS_HANDLING.md) for more details.
 
 ## Deployment
 

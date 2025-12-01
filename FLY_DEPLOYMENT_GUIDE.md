@@ -215,10 +215,14 @@ If your backend is deployed on Fly.io, update the secrets:
 flyctl secrets set ALLOWED_HOSTS="dreambeesai.com,workflow.dreambeesai.com,www.dreambeesai.com,api.dreambeesai.com" --app aidreambees-backend
 
 # Update CORS_ALLOWED_ORIGINS (comma-separated list of full URLs)
+# Note: For Cloud Run deployments, pattern-based CORS is used instead
 flyctl secrets set CORS_ALLOWED_ORIGINS="https://workflow.dreambeesai.com,https://dreambeesai.com,https://www.dreambeesai.com" --app aidreambees-backend
 ```
 
-**Note**: The backend's `production.py` already includes `dreambeesai.com` and `.fly.dev` domains in `ALLOWED_HOSTS` by default, so you may only need to update `CORS_ALLOWED_ORIGINS`.
+**Note**: 
+- The backend's `production.py` already includes `dreambeesai.com` and `.fly.dev` domains in `ALLOWED_HOSTS` by default
+- **For Cloud Run deployments**: Pattern-based CORS automatically allows all `*.run.app` domains - no configuration needed!
+- **For Fly.io/static deployments**: Update `CORS_ALLOWED_ORIGINS` as shown above
 
 ### Option 2: Update Code Directly
 
@@ -226,10 +230,24 @@ If you prefer to hardcode the settings or your backend isn't on Fly.io, update t
 
 #### Update CORS Settings
 
-In `backend/config/settings/production.py`, add the workflow editor domain to the `CORS_ALLOWED_ORIGINS` list:
+**For Cloud Run Deployments** (Recommended):
+
+The backend already includes pattern-based CORS:
 
 ```python
-# Add common Next.js frontend domains
+# backend/config/settings/production.py
+# Pattern-based CORS for Cloud Run (automatically configured)
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^https://.*\.run\.app$",  # All Cloud Run services
+]
+```
+
+**For Static Domain Deployments**:
+
+In `backend/config/settings/production.py`, add the workflow editor domain:
+
+```python
+# Static origins
 CORS_ALLOWED_ORIGINS.extend([
     'https://dreambees.vercel.app',
     'https://www.dreambeesai.com',
@@ -238,6 +256,11 @@ CORS_ALLOWED_ORIGINS.extend([
     'https://aidreambees-frontend.fly.dev',
     'https://workflow.dreambeesai.com',  # Add workflow editor subdomain
 ])
+
+# Pattern-based CORS for Cloud Run (already configured)
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^https://.*\.run\.app$",
+]
 ```
 
 #### Update CSRF Trusted Origins
@@ -405,8 +428,28 @@ flyctl scale vm shared-cpu-2x --app workflow-editor
 
 ### CORS Errors
 
-1. Verify backend CORS settings include `https://workflow.dreambeesai.com`
-2. Check browser console for specific CORS error messages
+1. **For Cloud Run deployments**: Verify pattern-based CORS is enabled:
+   ```python
+   CORS_ALLOWED_ORIGIN_REGEXES = [
+       r"^https://.*\.run\.app$",
+   ]
+   ```
+
+2. **For static domains**: Verify backend CORS settings include your exact domain:
+   ```python
+   CORS_ALLOWED_ORIGINS = [
+       "https://workflow.dreambeesai.com",  # Exact match required
+   ]
+   ```
+
+3. Check browser console for specific CORS error messages
+4. Test preflight request:
+   ```bash
+   curl -H "Origin: https://workflow.dreambeesai.com" \
+        -H "Access-Control-Request-Method: POST" \
+        -X OPTIONS \
+        https://aidreambees-backend.fly.dev/api/workflows/
+   ```
 3. Test API connectivity: `curl https://dreambeesai.com/api/workflows/node-types/`
 
 ### SSL Certificate Issues

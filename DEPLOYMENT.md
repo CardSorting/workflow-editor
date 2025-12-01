@@ -223,9 +223,31 @@ Or set via environment variables in your hosting platform.
 
 ## Django Backend Configuration
 
-Update Django settings to allow the subdomain:
+### CORS Configuration
 
-### Development (`backend/config/settings/development.py`)
+#### For Cloud Run Deployments (Recommended)
+
+The backend uses **pattern-based CORS** which automatically allows all Cloud Run services (*.run.app). No configuration needed!
+
+The backend is already configured with:
+
+```python
+# backend/config/settings/production.py
+# Pattern-based CORS for Cloud Run
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^https://.*\.run\.app$",  # All Cloud Run services
+]
+
+CORS_ALLOW_CREDENTIALS = True
+```
+
+Your workflow-editor deployed to Cloud Run will work automatically.
+
+#### For Static Domain Deployments
+
+If deploying to a static domain (not Cloud Run), add your domain:
+
+**Development** (`backend/config/settings/development.py`):
 
 ```python
 CORS_ALLOWED_ORIGINS = [
@@ -233,23 +255,34 @@ CORS_ALLOWED_ORIGINS = [
     # ... other origins
 ]
 
-CSRF_TRUSTED_ORIGINS = [
-    "http://localhost:5173",
+# Pattern-based for localhost with any port
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^http://localhost:\d+$",
+    r"^http://127\.0\.0\.1:\d+$",
 ]
 ```
 
-### Production (`backend/config/settings/production.py`)
+**Production** (`backend/config/settings/production.py`):
 
 ```python
+# Static origins
 CORS_ALLOWED_ORIGINS = [
     "https://editor.yourdomain.com",
     # ... other origins
 ]
 
-CSRF_TRUSTED_ORIGINS = [
-    "https://editor.yourdomain.com",
+# Pattern-based CORS for Cloud Run (already configured)
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^https://.*\.run\.app$",
 ]
+
+# Custom domain pattern (if using custom domain mapped to Cloud Run)
+CORS_ALLOWED_ORIGIN_REGEXES.append(
+    r"^https://.*\.yourdomain\.com$"
+)
 ```
+
+> **Note**: For Cloud Run deployments, pattern-based CORS is recommended. See [Dynamic CORS Handling](https://github.com/CardSorting/decentralized_compute_cluster/blob/main/docs/integration/DYNAMIC_CORS_HANDLING.md) for details.
 
 ## Health Checks
 
@@ -345,10 +378,27 @@ Use built-in rollback features in the dashboard.
 
 ### CORS Errors
 
-1. Check Django `CORS_ALLOWED_ORIGINS`
-2. Verify `CSRF_TRUSTED_ORIGINS`
-3. Check browser console for specific errors
-4. Test with: `curl -H "Origin: https://editor.yourdomain.com" https://yourdomain.com/api/workflows/node-types/`
+1. **For Cloud Run**: Verify pattern-based CORS is enabled:
+   ```python
+   CORS_ALLOWED_ORIGIN_REGEXES = [
+       r"^https://.*\.run\.app$",
+   ]
+   ```
+
+2. **For static domains**: Check Django `CORS_ALLOWED_ORIGINS` includes your exact domain
+3. Verify `CSRF_TRUSTED_ORIGINS` (for session-based auth only)
+4. Check browser console for specific errors
+5. Test preflight request:
+   ```bash
+   curl -H "Origin: https://editor.yourdomain.com" \
+        -H "Access-Control-Request-Method: POST" \
+        -X OPTIONS \
+        https://yourdomain.com/api/workflows/node-types/
+   ```
+   
+   Should return CORS headers including:
+   - `Access-Control-Allow-Origin: https://editor.yourdomain.com`
+   - `Access-Control-Allow-Methods: POST, GET, DELETE, PUT, OPTIONS`
 
 ### 502 Bad Gateway
 
