@@ -28,10 +28,11 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 const isLocalhost = typeof window !== 'undefined' && 
   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
-// Use proxy for localhost, otherwise use provided URL or default to production
+// Use proxy for localhost, otherwise use provided URL
+// VITE_API_BASE_URL must be set for production deployments (e.g., Cloud Run)
 const baseURL = isLocalhost 
   ? '/api/workflows'  // Use Vite proxy for local development
-  : `${API_BASE_URL || 'https://aidreambees-backend.fly.dev'}/api/workflows`;
+  : `${API_BASE_URL || ''}/api/workflows`;
 
 // Log API configuration for debugging (only in development or if API_BASE_URL is missing)
 if (!isLocalhost && (!API_BASE_URL || API_BASE_URL === 'undefined')) {
@@ -460,7 +461,7 @@ class APIClient {
     // Use generations API endpoint (different base path)
     const generationsBaseURL = isLocalhost 
       ? '/api/generations'  // Use Vite proxy for local development
-      : `${API_BASE_URL || 'https://aidreambees-backend.fly.dev'}/api/generations`;
+      : `${API_BASE_URL || ''}/api/generations`;
     
     // Create a separate axios instance for generations API
     const authHeader = await authService.getAuthorizationHeader();
@@ -521,7 +522,7 @@ class APIClient {
   }>): Promise<Array<{ id: string; image_url: string; success: boolean; error?: string }>> {
     const generationsBaseURL = isLocalhost 
       ? '/api/generations'  // Use Vite proxy for local development
-      : `${API_BASE_URL || 'https://aidreambees-backend.fly.dev'}/api/generations`;
+      : `${API_BASE_URL || ''}/api/generations`;
     
     const authHeader = await authService.getAuthorizationHeader();
     const generationsClient = axios.create({
@@ -563,7 +564,7 @@ class APIClient {
   }>> {
     const generationsBaseURL = isLocalhost 
       ? '/api/generations'  // Use Vite proxy for local development
-      : `${API_BASE_URL || 'https://aidreambees-backend.fly.dev'}/api/generations`;
+      : `${API_BASE_URL || ''}/api/generations`;
     
     const authHeader = await authService.getAuthorizationHeader();
     const generationsClient = axios.create({

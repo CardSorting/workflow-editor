@@ -322,15 +322,21 @@ npm run dev
 npm run build
 ```
 
-### Serve Production Build
+### Deployment Options
 
-You can serve the `dist/` folder using:
+**Recommended: Google Cloud Run** (Serverless, automatic scaling)
 
-- **Nginx** (recommended for production)
-- **Caddy** (easier configuration)
-- **Vercel** (instant deployment)
-- **Netlify** (instant deployment)
+See [Deploy to Cloud Run](../decentralized_compute_cluster/docs/tasks/03-deploy/DEPLOY_TO_CLOUDRUN.md) for complete Cloud Run deployment guide.
+
+**Alternative Options:**
+
+- **Docker + Nginx** (self-hosted)
+- **Vercel** (instant deployment, automatic CDN)
+- **Netlify** (instant deployment, automatic CDN)
 - **CloudFront** (AWS)
+- **Caddy** (easier configuration)
+
+See [DEPLOYMENT.md](./DEPLOYMENT.md) for detailed deployment instructions.
 
 ### Nginx Configuration Example
 

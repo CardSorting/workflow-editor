@@ -15,10 +15,8 @@ RUN npm ci
 COPY . .
 
 # Build the application
-# Fly.io secrets are available as environment variables during build
-# But Vite needs them explicitly - use ARG to pass from build context
-# If VITE_API_BASE_URL is set as a secret, it will be available as env var
-# We'll use it via ARG and ENV to ensure Vite can access it
+# VITE_API_BASE_URL must be provided as build argument (e.g., from Cloud Run build)
+# This is used to configure the API endpoint for the frontend
 ARG VITE_API_BASE_URL
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 RUN npm run build

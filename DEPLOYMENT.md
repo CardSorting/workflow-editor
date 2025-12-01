@@ -1,17 +1,52 @@
 # Deployment Guide - Workflow Editor
 
-This guide covers deploying the workflow editor to production on a subdomain.
+This guide covers deploying the workflow editor to production.
 
 ## Prerequisites
 
-- Domain name with DNS control
-- Server with Docker (recommended) or Nginx
-- SSL certificate (Let's Encrypt recommended)
 - Django backend running and accessible
+- For Cloud Run: GCP account, gcloud CLI installed
+- For self-hosted: Domain name with DNS control, Server with Docker/Nginx, SSL certificate
 
 ## Deployment Options
 
-### Option 1: Docker + Nginx (Recommended)
+### Option 1: Google Cloud Run (Recommended)
+
+**Serverless deployment with automatic scaling and built-in SSL.**
+
+See the complete guide: [Deploy to Cloud Run](../decentralized_compute_cluster/docs/tasks/03-deploy/DEPLOY_TO_CLOUDRUN.md)
+
+**Quick Start:**
+
+```bash
+# Build and push Docker image
+docker build \
+  --build-arg VITE_API_BASE_URL=https://aidreambees-XXXXX.run.app \
+  -t gcr.io/YOUR_PROJECT_ID/workflow-editor:latest \
+  .
+
+docker push gcr.io/YOUR_PROJECT_ID/workflow-editor:latest
+
+# Deploy to Cloud Run
+gcloud run deploy workflow-editor \
+  --image gcr.io/YOUR_PROJECT_ID/workflow-editor:latest \
+  --platform managed \
+  --region us-central1 \
+  --allow-unauthenticated \
+  --memory 512Mi \
+  --cpu 1 \
+  --max-instances 10 \
+  --min-instances 0
+```
+
+**Benefits:**
+- ✅ Automatic scaling (scale to zero when idle)
+- ✅ Pay only for traffic
+- ✅ Built-in SSL and CDN
+- ✅ No server management
+- ✅ Pattern-based CORS automatically configured
+
+### Option 2: Docker + Nginx (Self-Hosted)
 
 #### 1. Build Docker Image
 
