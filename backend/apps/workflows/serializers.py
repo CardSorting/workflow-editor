@@ -36,11 +36,21 @@ class PresetSerializer(serializers.ModelSerializer):
     def get_node_count(self, obj):
         if not obj.workflow_json:
             return 0
-        nodes = obj.workflow_json.get('nodes', [])
-        if isinstance(nodes, list):
-            return len(nodes)
-        if isinstance(nodes, dict):
-             return len(nodes)
+        nodes = obj.workflow_json.get('nodes')
+        if nodes is not None:
+            # Visual format (list of nodes)
+            if isinstance(nodes, list):
+                return len(nodes)
+            return 0
+        
+        # API format (dictionary of nodes)
+        # In API format, the top level itself might be the nodes dict, 
+        # or it might have a 'nodes' key if wrapped.
+        # Check if the root is a dict and has keys that look like node IDs (numeric or UUID-ish)
+        if isinstance(obj.workflow_json, dict):
+            # If all values are dicts with 'class_type', it's likely API format
+            if all(isinstance(v, dict) and 'class_type' in v for v in obj.workflow_json.values()):
+                return len(obj.workflow_json)
         return 0
 
     def get_is_featured(self, obj):

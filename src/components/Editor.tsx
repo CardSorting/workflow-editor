@@ -30,6 +30,7 @@ import { KeyboardShortcutsHelp } from './ui/KeyboardShortcutsHelp';
 import { CheckpointSelectorModal } from './ui/CheckpointSelectorModal';
 import { CheckpointModalProvider, useCheckpointModal } from '../contexts/CheckpointModalContext';
 import { apiClient } from '../services/api';
+import { ensureVisualWorkflow } from '../utils/workflowUtils';
 import type { ComfyNodeData } from '../types/comfyui';
 import type { VisualWorkflow } from '../types/comfyui';
 
@@ -68,7 +69,7 @@ const EditorContent: React.FC = () => {
   useEffect(() => {
     const currentCount = nodes.length;
     const previousCount = previousNodeCount.current;
-    
+
     // Only fit view if:
     // 1. We have nodes
     // 2. The instance is ready
@@ -76,7 +77,7 @@ const EditorContent: React.FC = () => {
     if (currentCount > 0 && reactFlowInstance.current) {
       const isNewWorkflow = previousCount === 0 && currentCount > 0;
       const isSignificantChange = Math.abs(currentCount - previousCount) >= 3; // Preset load usually adds multiple nodes
-      
+
       if (isNewWorkflow || isSignificantChange) {
         // Small delay to ensure DOM is updated and layout is complete
         const timeoutId = setTimeout(() => {
@@ -91,7 +92,7 @@ const EditorContent: React.FC = () => {
         return () => clearTimeout(timeoutId);
       }
     }
-    
+
     previousNodeCount.current = currentCount;
   }, [nodes.length]);
 
@@ -115,38 +116,30 @@ const EditorContent: React.FC = () => {
     const presetId = searchParams.get('preset');
     const checkpointParam = searchParams.get('checkpoint');
     const checkpoint = checkpointParam || sessionStorage.getItem('selectedCheckpoint');
-    
+
     // Load preset if we have a preset ID and it's different from the last one loaded
     if (presetId && presetId !== lastPresetIdRef.current) {
       lastPresetIdRef.current = presetId;
-      
+
       const loadPreset = async () => {
         try {
           // Clear existing nodes before loading new preset
           clearWorkflow();
-          
+
           const preset = await apiClient.getPreset(presetId);
-          
+
           // Validate preset data
           if (!preset) {
             throw new Error('Preset data is missing');
           }
 
           // Handle both database presets (workflow_json) and legacy presets (direct workflow)
-          let workflow: VisualWorkflow;
-          if (preset.workflow_json) {
-            // Database preset format
-            workflow = preset.workflow_json;
-          } else {
-            // Legacy preset format (workflow is the response itself)
-            // Check if the preset response itself has nodes and edges
-            const presetData = preset as unknown as Record<string, unknown>;
-            if (presetData.nodes && presetData.edges && 
-                Array.isArray(presetData.nodes) && Array.isArray(presetData.edges)) {
-              workflow = presetData as unknown as VisualWorkflow;
-            } else {
-              throw new Error('Preset workflow data is missing or invalid format');
-            }
+          // Also handles ComfyUI API format vs Visual format
+          const rawWorkflow = preset.workflow_json || preset;
+          const workflow: VisualWorkflow = ensureVisualWorkflow(rawWorkflow);
+
+          if (!workflow || !workflow.nodes) {
+            throw new Error('Preset workflow data is missing or invalid format');
           }
 
           // If checkpoint is provided, update CheckpointLoaderSimple nodes
@@ -205,7 +198,7 @@ const EditorContent: React.FC = () => {
           event.preventDefault();
           // Remove selected nodes and their edges
           const selectedNodeIds = new Set(selectedNodes.map(n => n.id));
-          const newEdges = edges.filter((e: ReactFlowEdge) => 
+          const newEdges = edges.filter((e: ReactFlowEdge) =>
             e.source && e.target && !selectedNodeIds.has(e.source) && !selectedNodeIds.has(e.target)
           );
           const changes: NodeChange[] = selectedNodes.map((n) => ({ type: 'remove', id: n.id }));
@@ -282,7 +275,7 @@ const EditorContent: React.FC = () => {
   return (
     <div className="flex flex-col h-screen bg-background">
       <Toolbar onShowShortcuts={() => setShowShortcutsHelp(true)} />
-      
+
       <div className="flex-1 flex overflow-hidden">
         {/* Center - React Flow Canvas */}
         <div className="flex-1 relative">
@@ -308,7 +301,7 @@ const EditorContent: React.FC = () => {
             defaultEdgeOptions={{
               type: 'smoothstep', // Use smoothstep routing to avoid node content
               animated: false,
-              style: { 
+              style: {
                 strokeWidth: 2,
                 zIndex: 1, // Ensure edges render behind nodes
                 strokeLinecap: 'round',
@@ -358,7 +351,7 @@ const EditorContent: React.FC = () => {
       <CheckpointSelectorModal
         isOpen={isOpen}
         onClose={closeModal}
-        onSelect={onSelect || (() => {})}
+        onSelect={onSelect || (() => { })}
         currentValue={currentValue}
       />
     </div>
