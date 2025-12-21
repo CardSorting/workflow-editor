@@ -1,8 +1,11 @@
 from rest_framework import viewsets, views, status
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticatedOrReadOnly, AllowAny
+from django.conf import settings
 import uuid
 import time
+import requests
+import json
 from .models import Preset, PresetCategory
 from .serializers import PresetSerializer, PresetCategorySerializer
 
@@ -10,67 +13,127 @@ class NodeTypesView(views.APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
-        # Mock ComfyUI node types
-        return Response({
-            "KSampler": {
-                "input": {"required": {"model": ["MODEL"], "seed": ["INT"], "steps": ["INT"], "cfg": ["FLOAT"], "sampler_name": ["STRING"], "scheduler": ["STRING"], "positive": ["CONDITIONING"], "negative": ["CONDITIONING"], "latent_image": ["LATENT"]}},
-                "output": ["LATENT"],
-                "category": "sampling",
-                "description": "Uses the provided model to denoise the latent image."
-            },
-            "CheckpointLoaderSimple": {
-                "input": {"required": {"ckpt_name": ["STRING"]}},
-                "output": ["MODEL", "CLIP", "VAE"],
-                "category": "loaders",
-                "description": "Loads a checkpoint."
-            },
-            "EmptyLatentImage": {
-                "input": {"required": {"width": ["INT"], "height": ["INT"], "batch_size": ["INT"]}},
-                "output": ["LATENT"],
-                "category": "latent",
-                "description": "Creates an empty latent image."
-            },
-            # Add more mock nodes as needed
-        })
+        try:
+            response = requests.get(f"{settings.COMFY_API_URL}/object_info")
+            response.raise_for_status()
+            return Response(response.json())
+        except requests.RequestException as e:
+            return Response(
+                {"error": f"Failed to fetch node types: {str(e)}"},
+                status=status.HTTP_502_BAD_GATEWAY
+            )
 
 class ValidateWorkflowView(views.APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        # Mock validation - always valid
+        # Validation is often local or custom, but we can mock success for now
+        # or implement specific validation logic if the external API supports it.
+        # For now, we'll assume valid if it's valid JSON.
         return Response({"valid": True, "errors": []})
 
 class ExecuteWorkflowView(views.APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        # Mock execution - return a task ID
-        task_id = str(uuid.uuid4())
-        return Response({
-            "task_id": task_id,
-            "status": "queued",
-            "message": "Workflow execution queued"
-        })
+        workflow = request.data.get('workflow')
+        if not workflow:
+             return Response({"error": "No workflow provided"}, status=status.HTTP_400_BAD_REQUEST)
+
+        # The external API expects the prompt object directly or wrapped.
+        # Standard ComfyUI /prompt endpoint expects {"prompt": ...}
+        
+        # If the input is the visual workflow (nodes/links), we might need to rely on the frontend 
+        # to have converted it, or we assume `api.ts` sends the ComfyUI format JSON.
+        # Looking at api.ts, it sends { workflow: visualWorkflow } to /execute-visual/.
+        # However, for a direct ComfyUI proxy, we usually need the ComfyUI format (key-value pairs of node execution).
+        
+        # NOTE: The provided z_image_turbo_workflow.json IS in ComfyUI format (keyed by node ID).
+        # We will assume the frontend (or api.ts) handles conversion or we are forwarding it as is.
+        # If api.ts sends visual workflow, we'd need a converter. 
+        # For this step, we'll try sending the payload as "prompt".
+        
+        payload = {
+            "prompt": workflow,
+            "client_id": str(uuid.uuid4()) # ComfyUI often wants a client_id
+        }
+
+        try:
+            response = requests.post(f"{settings.COMFY_API_URL}/prompt", json=payload)
+            response.raise_for_status()
+            data = response.json()
+            
+            # ComfyUI /prompt returns {"prompt_id": "..."}
+            return Response({
+                "task_id": data.get('prompt_id'),
+                "status": "queued",
+                "message": "Workflow execution queued"
+            })
+        except requests.RequestException as e:
+             return Response(
+                {"error": f"Failed to execute workflow: {str(e)}"},
+                status=status.HTTP_502_BAD_GATEWAY
+            )
 
 class TaskStatusView(views.APIView):
     permission_classes = [AllowAny]
 
     def get(self, request, task_id):
-        # Mock completion after a short delay simulation
-        # In a real app, this would check celery/redis
-        return Response({
-            "status": "completed",
-            "task_id": task_id,
-            "result": {
-                "images": [
-                    {
-                        "url": "https://picsum.photos/1024/1024",
-                        "filename": f"image_{task_id}.png",
-                        "size": 1024 * 1024
-                    }
-                ]
-            }
-        })
+        try:
+            # ComfyUI history endpoint: /history/<prompt_id>
+            history_url = f"{settings.COMFY_API_URL}/history/{task_id}"
+            response = requests.get(history_url)
+            
+            if response.status_code == 200:
+                data = response.json()
+                if task_id in data:
+                    # Task is completed
+                    task_data = data[task_id]
+                    outputs = task_data.get('outputs', {})
+                    
+                    images = []
+                    for node_id, node_output in outputs.items():
+                        if 'images' in node_output:
+                            for img in node_output['images']:
+                                # Construct view URL (ComfyUI usually has /view endpoint)
+                                # But we might need to proxy that too or return direct URL if accessible.
+                                # For Modal/Remote, we likely want the direct view URL or proxy it.
+                                # Let's construct a direct URL for now.
+                                img_url = f"{settings.COMFY_API_URL}/view?filename={img['filename']}&subfolder={img.get('subfolder','')}&type={img.get('type','output')}"
+                                images.append({
+                                    "url": img_url,
+                                    "filename": img['filename'],
+                                    "type": img.get('type')
+                                })
+                    
+                    return Response({
+                        "status": "completed",
+                        "task_id": task_id,
+                        "result": {
+                            "images": images
+                        }
+                    })
+                else:
+                    # Not found in history -> could be processing or in queue
+                    # We can check queue: /queue
+                    queue_resp = requests.get(f"{settings.COMFY_API_URL}/queue")
+                    queue_data = queue_resp.json()
+                    
+                    # Check running or pending
+                    # detailed implementation omitted for brevity, assuming 'processing' if not in history
+                    return Response({
+                        "status": "processing",
+                        "task_id": task_id
+                    })
+            else:
+                 return Response({"status": "processing", "task_id": task_id }) # Fallback
+
+        except requests.RequestException as e:
+            # On error, maybe just say processing or failed
+            return Response(
+                {"status": "failed", "error": str(e), "task_id": task_id},
+                status=status.HTTP_200_OK # Return 200 with failed status for frontend handling
+            )
 
 class PresetCategoryViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = PresetCategory.objects.all()

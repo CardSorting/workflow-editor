@@ -132,3 +132,6 @@ REST_FRAMEWORK = {
 
 # CORS settings
 CORS_ALLOW_ALL_ORIGINS = True # Relaxed for dev
+
+# ComfyUI Configuration
+COMFY_API_URL = 'https://cardsorting--comfyui-api-debug-web.modal.run'
