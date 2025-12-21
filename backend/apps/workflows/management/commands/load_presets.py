@@ -32,8 +32,8 @@ class Command(BaseCommand):
         Preset.objects.update_or_create(
             id=preset_id,
             defaults={
-                'name': 'SDXL Turbo Image',
-                'description': 'Fast image generation using SDXL Turbo',
+                'name': 'z_image_turbo_workflow',
+                'description': 'Fast image generation using Z Image Turbo',
                 'category': category,
                 'workflow_json': workflow_json,
                 'parameters': {
