@@ -111,10 +111,12 @@ export const Login: React.FC = () => {
             <p>
               Don't have an account?{' '}
               <a
-                href={`${import.meta.env.VITE_API_BASE_URL || 'https://dreambeesai.com'}/register`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-primary hover:underline"
+                href="/register"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate('/register');
+                }}
+                className="text-primary hover:underline cursor-pointer"
               >
                 Register here
               </a>

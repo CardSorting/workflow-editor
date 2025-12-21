@@ -136,7 +136,7 @@ class AuthService {
    */
   private validateToken(token: string): { valid: boolean; expired: boolean; payload: JWTPayload | null } {
     const payload = this.decodeJWT(token);
-    
+
     if (!payload) {
       return { valid: false, expired: true, payload: null };
     }
@@ -146,7 +146,7 @@ class AuthService {
       const now = Math.floor(Date.now() / 1000);
       const expired = payload.exp <= now;
       const nearExpiry = payload.exp <= (now + this.REFRESH_THRESHOLD_MS / 1000);
-      
+
       return {
         valid: !expired,
         expired,
@@ -169,7 +169,7 @@ class AuthService {
     }
 
     const validation = this.validateToken(token);
-    
+
     if (!validation.valid || validation.expired) {
       // Token expired or invalid
       if (this.getRefreshToken()) {
@@ -191,7 +191,7 @@ class AuthService {
    */
   setAccessToken(token: string): void {
     const payload = this.decodeJWT(token);
-    
+
     if (!payload) {
       throw new Error('Invalid JWT token format');
     }
@@ -347,10 +347,10 @@ class AuthService {
     this.refreshPromise = (async () => {
       try {
         const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
-        const isLocalhost = typeof window !== 'undefined' && 
+        const isLocalhost = typeof window !== 'undefined' &&
           (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-        
-        const baseURL = isLocalhost 
+
+        const baseURL = isLocalhost
           ? '/api/auth'
           : `${API_BASE_URL || 'https://dreambeesai.com'}/api/auth`;
 
@@ -392,10 +392,10 @@ class AuthService {
           if (newRefreshToken) {
             this.setRefreshToken(newRefreshToken);
           }
-          
+
           // Reset refresh attempts on success
           this.refreshAttempts = 0;
-          
+
           return newAccessToken;
         }
 
@@ -425,10 +425,10 @@ class AuthService {
     tokens: { access: string; refresh: string };
   }> {
     const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
-    const isLocalhost = typeof window !== 'undefined' && 
+    const isLocalhost = typeof window !== 'undefined' &&
       (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-    
-    const baseURL = isLocalhost 
+
+    const baseURL = isLocalhost
       ? '/api/auth'
       : `${API_BASE_URL || 'https://dreambeesai.com'}/api/auth`;
 
@@ -452,7 +452,7 @@ class AuthService {
       } catch {
         errorData = { error: 'Login failed' };
       }
-      
+
       // Create a mock axios error structure for formatError
       const mockError = {
         response: {
@@ -462,14 +462,78 @@ class AuthService {
         },
         message: 'Login failed',
       };
-      
+
       const errorMessage = formatErrorMessage(mockError);
       const error = new Error(errorMessage);
       throw error;
     }
 
     const data = await response.json();
-    
+
+    if (data.tokens?.access) {
+      // Store tokens securely
+      this.setTokens(data.tokens.access, data.tokens.refresh);
+    }
+
+    return data;
+  }
+
+  /**
+   * Register a new user
+   * @param username Username
+   * @param email Email address
+   * @param password Password
+   * @returns User data and tokens
+   */
+  async register(username: string, email: string, password: string): Promise<{
+    user: unknown;
+    tokens: { access: string; refresh: string };
+  }> {
+    const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
+    const isLocalhost = typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+    const baseURL = isLocalhost
+      ? '/api/auth'
+      : `${API_BASE_URL || 'https://dreambeesai.com'}/api/auth`;
+
+    // Ensure HTTPS in production
+    if (!isLocalhost && !baseURL.startsWith('https://')) {
+      throw new Error('HTTPS required for registration in production');
+    }
+
+    const response = await fetch(`${baseURL}/register/`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ username, email, password }),
+    });
+
+    if (!response.ok) {
+      let errorData: unknown;
+      try {
+        errorData = await response.json();
+      } catch {
+        errorData = { error: 'Registration failed' };
+      }
+
+      const mockError = {
+        response: {
+          status: response.status,
+          data: errorData,
+          headers: {},
+        },
+        message: 'Registration failed',
+      };
+
+      const errorMessage = formatErrorMessage(mockError);
+      const error = new Error(errorMessage);
+      throw error;
+    }
+
+    const data = await response.json();
+
     if (data.tokens?.access) {
       // Store tokens securely
       this.setTokens(data.tokens.access, data.tokens.refresh);
@@ -484,19 +548,19 @@ class AuthService {
    */
   async logout(): Promise<void> {
     const refreshToken = this.getRefreshToken();
-    
+
     if (refreshToken) {
       try {
         const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
-        const isLocalhost = typeof window !== 'undefined' && 
+        const isLocalhost = typeof window !== 'undefined' &&
           (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-        
-        const baseURL = isLocalhost 
+
+        const baseURL = isLocalhost
           ? '/api/auth'
           : `${API_BASE_URL || 'https://dreambeesai.com'}/api/auth`;
 
         const accessToken = this.getAccessToken();
-        
+
         await fetch(`${baseURL}/logout/`, {
           method: 'POST',
           headers: {
@@ -520,10 +584,10 @@ class AuthService {
    */
   async getCurrentUser(): Promise<unknown> {
     const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
-    const isLocalhost = typeof window !== 'undefined' && 
+    const isLocalhost = typeof window !== 'undefined' &&
       (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-    
-    const baseURL = isLocalhost 
+
+    const baseURL = isLocalhost
       ? '/api/auth'
       : `${API_BASE_URL || 'https://dreambeesai.com'}/api/auth`;
 

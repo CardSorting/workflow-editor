@@ -5,6 +5,7 @@ import { Gallery } from './components/Gallery';
 import { WorkflowSelector } from './components/WorkflowSelector';
 import { ModelSelector } from './components/ModelSelector';
 import { Login } from './components/Login';
+import { Register } from './components/Register';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { PageTransition } from './components/ui/PageTransition';
 import { RouteLoader } from './components/ui/RouteLoader';
@@ -23,7 +24,8 @@ function AnimatedRoutes() {
           <Routes location={location} key={location.pathname}>
             {/* Public route */}
             <Route path="/login" element={<Login />} />
-            
+            <Route path="/register" element={<Register />} />
+
             {/* Protected routes */}
             <Route
               path="/models"
@@ -65,7 +67,7 @@ function AnimatedRoutes() {
                 </ProtectedRoute>
               }
             />
-            
+
             {/* Catch all - redirect to login if not authenticated */}
             <Route path="*" element={<Navigate to="/login" replace />} />
           </Routes>
