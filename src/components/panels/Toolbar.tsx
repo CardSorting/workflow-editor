@@ -136,9 +136,26 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
           const polledExecutionTime = polledExecutionData?.execution_time;
 
           // Process images from polled result
+          const polledImages = polledResult.images || ('result' in polledResult && (polledResult as any).result?.images);
+
           if (polledB2Uploads) {
             await processExecutionImages(
               polledB2Uploads,
+              polledPromptId,
+              polledExecutionTime
+            );
+          } else if (polledImages && Array.isArray(polledImages)) {
+            // Convert flat images array to b2_uploads structure for reuse
+            const convertedUploads: Record<string, any> = {};
+            polledImages.forEach((img: any) => {
+              const node_id = img.node_id || '9'; // Default to ID 9 if missing (Save Image node in turbo workflow)
+              if (!convertedUploads[node_id]) {
+                convertedUploads[node_id] = { type: 'images', uploads: [] };
+              }
+              convertedUploads[node_id].uploads.push(img);
+            });
+            await processExecutionImages(
+              convertedUploads,
               polledPromptId,
               polledExecutionTime
             );

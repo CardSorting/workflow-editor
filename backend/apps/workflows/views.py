@@ -130,26 +130,46 @@ class TaskStatusView(views.APIView):
                     task_data = data[task_id]
                     outputs = task_data.get('outputs', {})
                     
-                    images = []
+                    images_list = []
+                    node_images = {}
+                    
                     for node_id, node_output in outputs.items():
                         if 'images' in node_output:
+                            node_uploads = []
                             for img in node_output['images']:
-                                # Construct view URL (ComfyUI usually has /view endpoint)
-                                # But we might need to proxy that too or return direct URL if accessible.
-                                # For Modal/Remote, we likely want the direct view URL or proxy it.
-                                # Let's construct a direct URL for now.
-                                img_url = f"{settings.COMFY_API_URL}/view?filename={img['filename']}&subfolder={img.get('subfolder','')}&type={img.get('type','output')}"
-                                images.append({
+                                # Correct Modal URL format: /outputs/{filename}
+                                # The filename includes subfolder if any in ComfyUI output
+                                filename = img['filename']
+                                if img.get('subfolder'):
+                                    filename = f"{img['subfolder']}/{filename}"
+                                    
+                                img_url = f"{settings.COMFY_API_URL}/outputs/{filename}"
+                                
+                                img_obj = {
                                     "url": img_url,
                                     "filename": img['filename'],
-                                    "type": img.get('type')
-                                })
+                                    "type": img.get('type', 'output'),
+                                    "node_id": node_id
+                                }
+                                images_list.append(img_obj)
+                                node_uploads.append(img_obj)
+                            
+                            node_images[node_id] = {
+                                "type": "images",
+                                "uploads": node_uploads
+                            }
                     
                     return Response({
                         "status": "completed",
                         "task_id": task_id,
+                        "images": images_list, # For top-level fallback
                         "result": {
-                            "images": images
+                            "prompt_id": task_id,
+                            "execution": {
+                                "status": "completed",
+                                "b2_uploads": node_images,
+                                "execution_time": 0 # ComfyUI history doesn't easily give this
+                            }
                         }
                     })
                 else:
