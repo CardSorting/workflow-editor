@@ -4,9 +4,6 @@ import { Editor } from './components/Editor';
 import { Gallery } from './components/Gallery';
 import { WorkflowSelector } from './components/WorkflowSelector';
 import { ModelSelector } from './components/ModelSelector';
-import { Login } from './components/Login';
-import { Register } from './components/Register';
-import { ProtectedRoute } from './components/ProtectedRoute';
 import { PageTransition } from './components/ui/PageTransition';
 import { RouteLoader } from './components/ui/RouteLoader';
 import { ToastContainer } from './components/ui/Toast';
@@ -22,54 +19,15 @@ function AnimatedRoutes() {
       <AnimatePresence mode="wait" initial={false}>
         <PageTransition key={location.pathname}>
           <Routes location={location} key={location.pathname}>
-            {/* Public route */}
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
+            {/* Public routes */}
+            <Route path="/models" element={<ModelSelector />} />
+            <Route path="/templates" element={<WorkflowSelector />} />
+            <Route path="/" element={<Navigate to="/models" replace />} />
+            <Route path="/editor" element={<Editor />} />
+            <Route path="/gallery" element={<Gallery />} />
 
-            {/* Protected routes */}
-            <Route
-              path="/models"
-              element={
-                <ProtectedRoute>
-                  <ModelSelector />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/templates"
-              element={
-                <ProtectedRoute>
-                  <WorkflowSelector />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/"
-              element={
-                <ProtectedRoute>
-                  <Navigate to="/models" replace />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/editor"
-              element={
-                <ProtectedRoute>
-                  <Editor />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/gallery"
-              element={
-                <ProtectedRoute>
-                  <Gallery />
-                </ProtectedRoute>
-              }
-            />
-
-            {/* Catch all - redirect to login if not authenticated */}
-            <Route path="*" element={<Navigate to="/login" replace />} />
+            {/* Catch all - redirect to models */}
+            <Route path="*" element={<Navigate to="/models" replace />} />
           </Routes>
         </PageTransition>
       </AnimatePresence>

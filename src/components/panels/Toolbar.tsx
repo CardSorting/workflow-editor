@@ -2,15 +2,14 @@
  * Top toolbar with actions for the workflow editor
  */
 
-import React, { useEffect, useRef, useCallback, useState } from 'react';
+import React, { useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
-import { Play, Loader, Image as ImageIcon, HelpCircle, Home, LogOut } from 'lucide-react';
+import { Play, Loader, Image as ImageIcon, HelpCircle, Home } from 'lucide-react';
 import { useFlowStore } from '../../stores/flowStore';
 import { useGalleryStore } from '../../stores/galleryStore';
 import { apiClient } from '../../services/api';
-import { authService } from '../../services/auth';
 import { useToastStore } from '../../stores/toastStore';
 import { formatErrorMessage } from '../../utils/errorHandler';
 import { validateWorkflow } from '../../utils/workflowValidation';
@@ -27,21 +26,6 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
   const { toast } = useToastStore();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
-
-  const handleLogout = useCallback(async () => {
-    setIsLoggingOut(true);
-    try {
-      await authService.logout();
-      navigate('/login', { replace: true });
-    } catch (error) {
-      console.error('Logout failed:', error);
-      // Still navigate to login even if logout request fails
-      navigate('/login', { replace: true });
-    } finally {
-      setIsLoggingOut(false);
-    }
-  }, [navigate]);
 
   // Create ref for handleExecute to use in keyboard shortcuts
   const handleExecuteRef = useRef<(() => Promise<void>) | undefined>(undefined);
@@ -87,13 +71,13 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
       if (!validation.valid) {
         const errorMessages = validation.errors.map((e) => e.message).join('. ');
         toast.error(`Workflow validation failed: ${errorMessages}`, 8000);
-        
+
         // Show warnings if any
         if (validation.warnings.length > 0) {
           const warningMessages = validation.warnings.map((w) => w.message).join('. ');
           toast.info(`Warnings: ${warningMessages}`, 6000);
         }
-        
+
         setIsExecuting(false);
         return;
       }
@@ -116,15 +100,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
         result?: ExecutionResult;
         images?: Array<{ url: string; node_id?: string }>;
       };
-      
+
       const taskResult = result as ExecutionResult | CeleryTaskResult;
-      const executionData = 
-        ('result' in taskResult && taskResult.result?.execution) 
+      const executionData =
+        ('result' in taskResult && taskResult.result?.execution)
         || ('execution' in taskResult ? taskResult.execution : undefined);
       const b2Uploads = executionData?.b2_uploads;
       const executionStatus = executionData?.status || ('status' in taskResult ? taskResult.status : undefined);
-      const promptId: string | undefined = 
-        ('prompt_id' in taskResult && taskResult.prompt_id) 
+      const promptId: string | undefined =
+        ('prompt_id' in taskResult && taskResult.prompt_id)
         || ('result' in taskResult && taskResult.result?.prompt_id)
         || undefined;
       const executionTime = executionData?.execution_time;
@@ -144,13 +128,13 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
               }
             }
           );
-          
+
           // Process polled result
           const polledExecutionData = polledResult.execution;
           const polledB2Uploads = polledExecutionData?.b2_uploads;
           const polledPromptId = polledResult.prompt_id;
           const polledExecutionTime = polledExecutionData?.execution_time;
-          
+
           // Process images from polled result
           if (polledB2Uploads) {
             await processExecutionImages(
@@ -184,7 +168,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
     } catch (error) {
       console.error('Execution error:', error);
       const errorMessage = formatErrorMessage(error);
-      
+
       // Provide more context based on error type
       let displayMessage = errorMessage;
       if (error instanceof Error && 'taskId' in error) {
@@ -194,12 +178,12 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
       } else if (errorMessage.includes('Rate limit')) {
         displayMessage = `Rate limit exceeded. Please wait a moment before trying again.`;
       }
-      
+
       toast.error(`Execution failed: ${displayMessage}`, 10000);
     } finally {
       setIsExecuting(false);
     }
-    
+
     // Helper function to process execution images
     async function processExecutionImages(
       uploads: Record<string, {
@@ -223,11 +207,11 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
         nodeLabel?: string;
         parameters?: import('../../utils/imageParameters').ImageGenerationParameters;
       }> = [];
-      
+
       // Update nodes with image URLs and collect images for gallery
       console.log('Processing b2_uploads:', uploads);
       console.log('Available node IDs:', nodes.map(n => ({ id: n.id, classType: n.data.classType })));
-      
+
       Object.entries(uploads).forEach(([nodeId, uploadData]) => {
         const typedUploadData = uploadData as {
           type: string;
@@ -238,24 +222,24 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
             b2_key?: string;
           }>;
         };
-        
+
         if (typedUploadData.type === 'images' && typedUploadData.uploads.length > 0) {
           // Get the first image URL (or all if needed)
           const imageUrl = typedUploadData.uploads[0]?.url;
           if (imageUrl) {
             // Check if node exists in current workflow (try both string and numeric ID matching)
             let node = nodes.find(n => n.id === nodeId);
-            
+
             // If not found, try matching as string (in case backend returns numeric as string)
             if (!node && !isNaN(Number(nodeId))) {
               node = nodes.find(n => String(n.id) === String(nodeId));
             }
-            
+
             // If still not found, try to find SaveImage nodes (most likely to have outputs)
             // This handles the case where ComfyUI reassigns node IDs
             if (!node) {
-              const saveImageNodes = nodes.filter(n => 
-                n.data.classType === 'SaveImage' || 
+              const saveImageNodes = nodes.filter(n =>
+                n.data.classType === 'SaveImage' ||
                 n.data.classType === 'PreviewImage' ||
                 n.data.classType === 'ImageOutput'
               );
@@ -265,7 +249,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
                 console.log(`Matched ComfyUI node ${nodeId} to frontend node ${node.id} (${node.data.classType})`);
               }
             }
-            
+
             if (node) {
               const currentNode = node; // Capture for closure
               // Store image URL in node data using the actual node ID
@@ -276,10 +260,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
               });
               imageCount += typedUploadData.uploads.length;
               console.log(`Updated node ${currentNode.id} with ${typedUploadData.uploads.length} image(s)`);
-              
+
               // Extract generation parameters from workflow
               const parameters = extractWorkflowParameters(nodes, currentNode.id);
-              
+
               // Collect images for gallery with parameters
               typedUploadData.uploads.forEach((upload: { url: string; filename?: string; size?: number }) => {
                 galleryImages.push({
@@ -293,14 +277,14 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
               });
             } else {
               console.warn(`Node ${nodeId} not found in workflow. Available node IDs:`, nodes.map(n => n.id));
-              
+
               // Still add to gallery even if node not found
               // Try to extract parameters anyway
               const fallbackNode = nodes.find(n => n.id === nodeId);
-              const parameters = fallbackNode 
+              const parameters = fallbackNode
                 ? extractWorkflowParameters(nodes, nodeId)
                 : undefined;
-              
+
               typedUploadData.uploads.forEach((upload: { url: string; filename?: string; size?: number }) => {
                 galleryImages.push({
                   url: upload.url,
@@ -315,7 +299,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
           }
         }
       });
-      
+
       // Save to gallery store
       if (galleryImages.length > 0) {
         const executionId = addExecution({
@@ -325,10 +309,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
           status: 'completed',
           executionTime: executionTime,
         });
-        
+
         addImagesToExecution(executionId, galleryImages);
       }
-      
+
       if (imageCount > 0) {
         toast.success(
           `Workflow executed successfully! ${imageCount} image${imageCount > 1 ? 's' : ''} ${imageCount > 1 ? 'are' : 'is'} now displayed in the nodes. Check the Gallery to view all outputs.`,
@@ -433,32 +417,19 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
             </Button>
           </Tooltip>
 
-          {/* Logout Button */}
-          <Tooltip content="Sign out" side="bottom" delay={300}>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleLogout}
-              disabled={isLoggingOut}
-              className="gap-1.5 hover:bg-accent/50 hover:scale-105 active:scale-95 transition-all duration-200 focus:ring-2 focus:ring-primary focus:ring-offset-2"
-            >
-              <LogOut className="w-4 h-4 transition-transform duration-200 group-hover:scale-110" />
-              <span className="font-medium">Logout</span>
-            </Button>
-          </Tooltip>
         </div>
 
         {/* Primary Actions Group */}
         <div className="flex items-center gap-1.5">
-          <Tooltip 
+          <Tooltip
             content={
-              nodes.length === 0 
-                ? "Add nodes to execute workflow" 
-                : isExecuting 
-                  ? "Workflow is executing..." 
+              nodes.length === 0
+                ? "Add nodes to execute workflow"
+                : isExecuting
+                  ? "Workflow is executing..."
                   : "Execute workflow (Ctrl/Cmd + Enter)"
-            } 
-            side="bottom" 
+            }
+            side="bottom"
             delay={300}
             maxWidth={180}
           >

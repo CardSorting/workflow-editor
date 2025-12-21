@@ -2,7 +2,7 @@
  * API client for communicating with Django backend
  */
 
-import axios, { type AxiosInstance, type InternalAxiosRequestConfig } from 'axios';
+import axios, { type AxiosInstance } from 'axios';
 import type {
   NodeTypeDefinitions,
   ComfyUIWorkflow,
@@ -20,17 +20,16 @@ import type {
   PresetVersion,
   PresetListParams,
 } from '../types/preset';
-import { authService } from './auth';
 import { formatError } from '../utils/errorHandler';
 
 // Configure base URL based on environment
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
-const isLocalhost = typeof window !== 'undefined' && 
+const isLocalhost = typeof window !== 'undefined' &&
   (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
 // Use proxy for localhost, otherwise use provided URL
 // VITE_API_BASE_URL must be set for production deployments (e.g., Cloud Run)
-const baseURL = isLocalhost 
+const baseURL = isLocalhost
   ? '/api/workflows'  // Use Vite proxy for local development
   : `${API_BASE_URL || ''}/api/workflows`;
 
@@ -55,15 +54,9 @@ class APIClient {
       withCredentials: isLocalhost,
     });
 
-    // Add request interceptor for authentication and CSRF token
-    this.client.interceptors.request.use(async (config) => {
-      // Add JWT token to all requests if available (with automatic refresh)
-      const authHeader = await authService.getAuthorizationHeader();
-      if (authHeader) {
-        config.headers['Authorization'] = authHeader;
-      }
-
-      // Add CSRF token for localhost (session-based auth fallback)
+    // Add request interceptor for CSRF token on localhost
+    this.client.interceptors.request.use((config) => {
+      // Add CSRF token for localhost
       if (isLocalhost) {
         const csrfToken = this.getCSRFToken();
         if (csrfToken) {
@@ -73,69 +66,17 @@ class APIClient {
       return config;
     });
 
-    // Add response interceptor for error handling and token refresh
+    // Simple response interceptor
     this.client.interceptors.response.use(
       (response) => response,
-      async (error: unknown) => {
+      (error: unknown) => {
         if (axios.isAxiosError(error)) {
-          const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
-
-          // Handle authentication errors with automatic token refresh
-          if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
-            originalRequest._retry = true;
-
-            // Try to refresh token
-            const newToken = await authService.refreshToken();
-            
-            if (newToken && originalRequest.headers) {
-              // Retry original request with new token
-              originalRequest.headers['Authorization'] = `Bearer ${newToken}`;
-              return this.client(originalRequest);
-            } else {
-              // Refresh failed, clear tokens
-              authService.clearTokens();
-              const formattedError = formatError(error);
-              const authError = new Error(formattedError.message || 'Authentication failed. Please log in again.');
-              (authError as Error & { formattedError: typeof formattedError }).formattedError = formattedError;
-              throw authError;
-            }
-          }
-
-          // Format error with comprehensive message extraction
-          const formattedError = formatError(error);
-          
-          // Create enhanced error with formatted message and metadata
-          const enhancedError = new Error(formattedError.message);
-          (enhancedError as Error & {
-            formattedError: typeof formattedError;
-            status?: number;
-            response?: unknown;
-          }).formattedError = formattedError;
-          
-          if (error.response) {
-            (enhancedError as Error & { status?: number }).status = error.response.status;
-            (enhancedError as Error & { response?: unknown }).response = error.response;
-          }
-
-          // Log detailed error for debugging
-          console.error('API Error:', {
-            message: formattedError.message,
-            status: formattedError.status,
-            fieldErrors: formattedError.fieldErrors,
-            retryable: formattedError.retryable,
-            rateLimitInfo: formattedError.rateLimitInfo,
-            originalError: error.response?.data || error.message,
-          });
-
-          throw enhancedError;
-        } else {
-          // Non-axios error
           const formattedError = formatError(error);
           const enhancedError = new Error(formattedError.message);
-          (enhancedError as Error & { formattedError: typeof formattedError }).formattedError = formattedError;
-          console.error('API Error:', formattedError);
+          (enhancedError as any).formattedError = formattedError;
           throw enhancedError;
         }
+        throw error;
       }
     );
   }
@@ -265,17 +206,17 @@ class APIClient {
           // Create a structured error with the status error message
           const errorMessage = status.error || status.message || 'Workflow execution failed';
           const error = new Error(errorMessage);
-          (error as Error & { 
+          (error as Error & {
             status: string;
             taskId: string;
             formattedError?: ReturnType<typeof formatError>;
           }).status = status.status;
           (error as Error & { taskId: string }).taskId = taskId;
-          
+
           // Format error for better message
           const formattedError = formatError(error);
           (error as Error & { formattedError: typeof formattedError }).formattedError = formattedError;
-          
+
           throw error;
         }
 
@@ -287,18 +228,18 @@ class APIClient {
         if (error instanceof Error && 'status' in error && (error as { status: string }).status === 'failed') {
           throw error;
         }
-        
+
         // For other errors (network, etc.), log and retry
         lastError = error;
         console.warn(`Poll attempt ${attempts + 1}/${maxAttempts} failed:`, error);
-        
+
         // If we're near the max attempts, throw the error
         if (attempts >= maxAttempts - 1) {
           const formattedError = formatError(error);
           const timeoutError = new Error(
             formattedError.message || 'Task polling timeout - workflow execution took too long'
           );
-          (timeoutError as Error & { 
+          (timeoutError as Error & {
             taskId: string;
             lastError: unknown;
             formattedError: typeof formattedError;
@@ -307,7 +248,7 @@ class APIClient {
           (timeoutError as Error & { formattedError: typeof formattedError }).formattedError = formattedError;
           throw timeoutError;
         }
-        
+
         // Wait before retrying
         await new Promise((resolve) => setTimeout(resolve, interval));
         attempts++;
@@ -319,7 +260,7 @@ class APIClient {
     const timeoutError = new Error(
       formattedError.message || 'Task polling timeout - workflow execution took too long'
     );
-    (timeoutError as Error & { 
+    (timeoutError as Error & {
       taskId: string;
       lastError: unknown;
       formattedError: typeof formattedError;
@@ -341,8 +282,9 @@ class APIClient {
    * List available preset workflows with filtering
    */
   async listPresets(params?: PresetListParams): Promise<PresetListItem[]> {
-    const response = await this.client.get<{ presets: PresetListItem[] }>('/presets/', { params });
-    return response.data.presets;
+    const response = await this.client.get<PresetListItem[]>('/presets/', { params });
+    // DRF returns an array directly for standard list actions
+    return Array.isArray(response.data) ? response.data : [];
   }
 
   /**
@@ -459,17 +401,15 @@ class APIClient {
     node_label?: string;
   }): Promise<{ id: string; image_url: string }> {
     // Use generations API endpoint (different base path)
-    const generationsBaseURL = isLocalhost 
+    const generationsBaseURL = isLocalhost
       ? '/api/generations'  // Use Vite proxy for local development
       : `${API_BASE_URL || ''}/api/generations`;
-    
+
     // Create a separate axios instance for generations API
-    const authHeader = await authService.getAuthorizationHeader();
     const generationsClient = axios.create({
       baseURL: generationsBaseURL,
       headers: {
         'Content-Type': 'application/json',
-        ...(authHeader ? { 'Authorization': authHeader } : {}),
       },
       withCredentials: isLocalhost,
     });
@@ -520,16 +460,14 @@ class APIClient {
     node_id?: string;
     node_label?: string;
   }>): Promise<Array<{ id: string; image_url: string; success: boolean; error?: string }>> {
-    const generationsBaseURL = isLocalhost 
+    const generationsBaseURL = isLocalhost
       ? '/api/generations'  // Use Vite proxy for local development
       : `${API_BASE_URL || ''}/api/generations`;
-    
-    const authHeader = await authService.getAuthorizationHeader();
+
     const generationsClient = axios.create({
       baseURL: generationsBaseURL,
       headers: {
         'Content-Type': 'application/json',
-        ...(authHeader ? { 'Authorization': authHeader } : {}),
       },
       withCredentials: isLocalhost,
     });
@@ -562,16 +500,12 @@ class APIClient {
     generation_time?: number;
     created_at: string;
   }>> {
-    const generationsBaseURL = isLocalhost 
+    const generationsBaseURL = isLocalhost
       ? '/api/generations'  // Use Vite proxy for local development
       : `${API_BASE_URL || ''}/api/generations`;
-    
-    const authHeader = await authService.getAuthorizationHeader();
+
     const generationsClient = axios.create({
       baseURL: generationsBaseURL,
-      headers: {
-        ...(authHeader ? { 'Authorization': authHeader } : {}),
-      },
       withCredentials: isLocalhost,
     });
 

@@ -4,7 +4,7 @@ import uuid
 
 class Generation(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='generations')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='generations', null=True, blank=True)
     image_url = models.URLField(max_length=500)
     image_filename = models.CharField(max_length=255, blank=True)
     file_size = models.IntegerField(null=True, blank=True)

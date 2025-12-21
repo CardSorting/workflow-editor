@@ -6,15 +6,14 @@
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useGalleryStore, type GalleryImage } from '../stores/galleryStore';
-import { authService } from '../services/auth';
-import { 
-  X, Download, Trash2, Image as ImageIcon, Calendar, Clock, ArrowLeft, 
+import {
+  X, Download, Trash2, Image as ImageIcon, Calendar, Clock, ArrowLeft,
   Search, Grid3x3, List, SortAsc, ChevronRight,
   Eye, FileImage
 } from 'lucide-react';
 import { Button } from './ui/Button';
 import { ParameterDisplay } from './ParameterDisplay';
-import { SyncStatusBadge, SyncStatusPanel } from './SyncStatusBadge';
+import { SyncStatusBadge } from './SyncStatusBadge';
 
 type SortOption = 'newest' | 'oldest' | 'largest' | 'smallest';
 type ViewLayout = 'grid' | 'masonry';
@@ -31,7 +30,7 @@ export const Gallery: React.FC = () => {
 
   const images = useMemo(() => {
     let filteredImages: GalleryImage[] = [];
-    
+
     if (viewMode === 'execution' && selectedExecutionId) {
       const execution = executions.find((e) => e.id === selectedExecutionId);
       filteredImages = execution?.images || [];
@@ -43,11 +42,11 @@ export const Gallery: React.FC = () => {
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
       filteredImages = filteredImages.filter((img) => {
-        const matchesBasic = 
+        const matchesBasic =
           img.filename?.toLowerCase().includes(query) ||
           img.nodeLabel?.toLowerCase().includes(query) ||
           img.executionId.toLowerCase().includes(query);
-        
+
         // Search in parameters
         const matchesParameters = img.parameters && (
           img.parameters.prompt?.toLowerCase().includes(query) ||
@@ -57,7 +56,7 @@ export const Gallery: React.FC = () => {
           img.parameters.nodeType?.toLowerCase().includes(query) ||
           JSON.stringify(img.parameters).toLowerCase().includes(query)
         );
-        
+
         return matchesBasic || matchesParameters;
       });
     }
@@ -109,7 +108,7 @@ export const Gallery: React.FC = () => {
       // Fetch the image as a blob
       const response = await fetch(image.url);
       const blob = await response.blob();
-      
+
       // Create a blob URL and trigger download
       const blobUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -118,7 +117,7 @@ export const Gallery: React.FC = () => {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      
+
       // Clean up the blob URL
       URL.revokeObjectURL(blobUrl);
     } catch (error) {
@@ -138,22 +137,22 @@ export const Gallery: React.FC = () => {
     const handler = (e: KeyboardEvent) => {
       const currentSelectedImage = selectedImageRef.current;
       const currentImages = imagesRef.current;
-      
+
       if (!currentSelectedImage) return;
-      
+
       if (e.key === 'Escape') {
         setSelectedImage(null);
       } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && currentImages.length > 1) {
         const currentIndex = currentImages.findIndex(img => img.id === currentSelectedImage.id);
         if (currentIndex !== -1) {
-          const nextIndex = e.key === 'ArrowRight' 
+          const nextIndex = e.key === 'ArrowRight'
             ? (currentIndex + 1) % currentImages.length
             : (currentIndex - 1 + currentImages.length) % currentImages.length;
           setSelectedImage(currentImages[nextIndex]);
         }
       }
     };
-    
+
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, []); // Empty deps - use refs instead
@@ -204,11 +203,8 @@ export const Gallery: React.FC = () => {
         console.error('Failed to load gallery from backend:', error);
       }
     };
-    
-    // Only load if user is authenticated
-    if (authService.isAuthenticated()) {
-      loadBackendData();
-    }
+
+    loadBackendData();
   }, [loadFromBackend]);
 
   return (
@@ -251,9 +247,9 @@ export const Gallery: React.FC = () => {
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {executionsList.length > 0 && (
               <>
-                <Button 
-                  variant="outline" 
-                  size="sm" 
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={handleClearAll}
                   className="gap-1.5 sm:gap-2"
                 >
@@ -316,22 +312,20 @@ export const Gallery: React.FC = () => {
             <div className="flex items-center gap-0.5 bg-card border border-border/50 rounded-md p-0.5">
               <button
                 onClick={() => setLayout('grid')}
-                className={`p-1 rounded transition-colors ${
-                  layout === 'grid' 
-                    ? 'bg-primary text-primary-foreground' 
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
+                className={`p-1 rounded transition-colors ${layout === 'grid'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
+                  }`}
                 title="Grid"
               >
                 <Grid3x3 className="w-3.5 h-3.5" />
               </button>
               <button
                 onClick={() => setLayout('masonry')}
-                className={`p-1 rounded transition-colors ${
-                  layout === 'masonry' 
-                    ? 'bg-primary text-primary-foreground' 
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
+                className={`p-1 rounded transition-colors ${layout === 'masonry'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
+                  }`}
                 title="Masonry"
               >
                 <List className="w-3.5 h-3.5" />
@@ -382,21 +376,14 @@ export const Gallery: React.FC = () => {
                     setSelectedExecutionId(null);
                     setSidebarOpen(false);
                   }}
-                  className={`w-full px-3 py-2 text-xs rounded-lg font-medium transition-all ${
-                    viewMode === 'all'
-                      ? 'bg-primary text-primary-foreground shadow-sm'
-                      : 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground'
-                  }`}
+                  className={`w-full px-3 py-2 text-xs rounded-lg font-medium transition-all ${viewMode === 'all'
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground'
+                    }`}
                 >
                   View All Images
                 </button>
-                
-                {/* Sync Status Panel */}
-                {authService.isAuthenticated() && (
-                  <div className="mt-3">
-                    <SyncStatusPanel />
-                  </div>
-                )}
+
               </div>
 
               {/* Executions List */}
@@ -409,70 +396,69 @@ export const Gallery: React.FC = () => {
                       setViewMode('execution');
                       setSidebarOpen(false);
                     }}
-                    className={`group relative p-3 sm:p-4 rounded-xl cursor-pointer transition-all border-2 ${
-                      selectedExecutionId === execution.id
-                        ? 'bg-primary/5 border-primary/30 shadow-md'
-                        : 'bg-card border-border/50 hover:border-primary/20 hover:shadow-sm'
-                    }`}
+                    className={`group relative p-3 sm:p-4 rounded-xl cursor-pointer transition-all border-2 ${selectedExecutionId === execution.id
+                      ? 'bg-primary/5 border-primary/30 shadow-md'
+                      : 'bg-card border-border/50 hover:border-primary/20 hover:shadow-sm'
+                      }`}
                   >
-                  {/* Preview Thumbnail */}
-                  {execution.images.length > 0 && (
-                    <div className="mb-3 rounded-lg overflow-hidden bg-muted aspect-video relative">
-                      <img
-                        src={execution.images[0].url}
-                        alt="Preview"
-                        className="w-full h-full object-cover"
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).style.display = 'none';
-                        }}
-                      />
-                      {execution.images.length > 1 && (
-                        <div className="absolute top-2 right-2 bg-black/60 text-white text-xs px-2 py-1 rounded-md font-medium backdrop-blur-sm">
-                          +{execution.images.length - 1}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex-1 min-w-0">
-                        <div className="font-semibold text-sm text-foreground truncate mb-1">
-                          {execution.workflowName || 'Workflow Execution'}
-                        </div>
-                        <div className="text-xs text-muted-foreground flex items-center gap-1.5">
-                          <Calendar className="w-3.5 h-3.5" />
-                          <span>{formatDate(execution.date)}</span>
-                        </div>
-                      </div>
-                      <button
-                        onClick={(e) => handleDeleteExecution(execution.id, e)}
-                        className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive p-1.5 rounded-md hover:bg-destructive/10 transition-all"
-                        title="Delete execution"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    <div className="flex items-center gap-3 text-xs">
-                      <span className="flex items-center gap-1.5 text-muted-foreground bg-muted px-2 py-1 rounded-md">
-                        <FileImage className="w-3.5 h-3.5" />
-                        <span className="font-medium">{execution.images.length}</span>
-                      </span>
-                      {execution.executionTime && (
-                        <span className="flex items-center gap-1.5 text-muted-foreground">
-                          <Clock className="w-3.5 h-3.5" />
-                          <span>{formatDuration(execution.executionTime)}</span>
-                        </span>
-                      )}
-                    </div>
-
-                    {selectedExecutionId === execution.id && (
-                      <div className="flex items-center gap-1 text-xs text-primary font-medium pt-1">
-                        <ChevronRight className="w-4 h-4" />
-                        <span>Viewing</span>
+                    {/* Preview Thumbnail */}
+                    {execution.images.length > 0 && (
+                      <div className="mb-3 rounded-lg overflow-hidden bg-muted aspect-video relative">
+                        <img
+                          src={execution.images[0].url}
+                          alt="Preview"
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).style.display = 'none';
+                          }}
+                        />
+                        {execution.images.length > 1 && (
+                          <div className="absolute top-2 right-2 bg-black/60 text-white text-xs px-2 py-1 rounded-md font-medium backdrop-blur-sm">
+                            +{execution.images.length - 1}
+                          </div>
+                        )}
                       </div>
                     )}
+
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex-1 min-w-0">
+                          <div className="font-semibold text-sm text-foreground truncate mb-1">
+                            {execution.workflowName || 'Workflow Execution'}
+                          </div>
+                          <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+                            <Calendar className="w-3.5 h-3.5" />
+                            <span>{formatDate(execution.date)}</span>
+                          </div>
+                        </div>
+                        <button
+                          onClick={(e) => handleDeleteExecution(execution.id, e)}
+                          className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive p-1.5 rounded-md hover:bg-destructive/10 transition-all"
+                          title="Delete execution"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-3 text-xs">
+                        <span className="flex items-center gap-1.5 text-muted-foreground bg-muted px-2 py-1 rounded-md">
+                          <FileImage className="w-3.5 h-3.5" />
+                          <span className="font-medium">{execution.images.length}</span>
+                        </span>
+                        {execution.executionTime && (
+                          <span className="flex items-center gap-1.5 text-muted-foreground">
+                            <Clock className="w-3.5 h-3.5" />
+                            <span>{formatDuration(execution.executionTime)}</span>
+                          </span>
+                        )}
+                      </div>
+
+                      {selectedExecutionId === execution.id && (
+                        <div className="flex items-center gap-1 text-xs text-primary font-medium pt-1">
+                          <ChevronRight className="w-4 h-4" />
+                          <span>Viewing</span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -492,7 +478,7 @@ export const Gallery: React.FC = () => {
               <p className="text-muted-foreground mb-6 sm:mb-8 max-w-md text-base sm:text-lg leading-relaxed px-4">
                 Execute a workflow in the editor to see generated images appear here in the gallery.
               </p>
-              <Button 
+              <Button
                 onClick={() => {
                   const lastPresetId = localStorage.getItem('last-preset-id');
                   if (lastPresetId) {
@@ -500,9 +486,9 @@ export const Gallery: React.FC = () => {
                   } else {
                     navigate('/');
                   }
-                }} 
-                variant="default" 
-                size="lg" 
+                }}
+                variant="default"
+                size="lg"
                 className="gap-2"
               >
                 <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -510,17 +496,15 @@ export const Gallery: React.FC = () => {
               </Button>
             </div>
           ) : (
-            <div className={`p-3 sm:p-4 md:p-6 ${
-              layout === 'masonry' 
-                ? 'columns-1 xs:columns-2 sm:columns-2 md:columns-3 lg:columns-4 xl:columns-5 2xl:columns-6 gap-3 sm:gap-4 space-y-3 sm:space-y-4'
-                : 'grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 sm:gap-4'
-            }`}>
+            <div className={`p-3 sm:p-4 md:p-6 ${layout === 'masonry'
+              ? 'columns-1 xs:columns-2 sm:columns-2 md:columns-3 lg:columns-4 xl:columns-5 2xl:columns-6 gap-3 sm:gap-4 space-y-3 sm:space-y-4'
+              : 'grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 sm:gap-4'
+              }`}>
               {images.map((image) => (
                 <div
                   key={image.id}
-                  className={`group relative bg-card border border-border/50 rounded-xl sm:rounded-2xl overflow-hidden hover:shadow-lg hover:shadow-primary/5 active:scale-[0.98] transition-all duration-200 cursor-pointer touch-manipulation ${
-                    layout === 'masonry' ? 'break-inside-avoid mb-3 sm:mb-4' : ''
-                  }`}
+                  className={`group relative bg-card border border-border/50 rounded-xl sm:rounded-2xl overflow-hidden hover:shadow-lg hover:shadow-primary/5 active:scale-[0.98] transition-all duration-200 cursor-pointer touch-manipulation ${layout === 'masonry' ? 'break-inside-avoid mb-3 sm:mb-4' : ''
+                    }`}
                   onClick={() => handleImageClick(image)}
                 >
                   {/* Image Container - Simplified */}
@@ -535,10 +519,10 @@ export const Gallery: React.FC = () => {
                         (e.target as HTMLImageElement).style.display = 'none';
                       }}
                     />
-                    
+
                     {/* Subtle overlay on hover - only for actions */}
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-200" />
-                    
+
                     {/* Single Quick Action Button - Simplified */}
                     <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200">
                       <button
@@ -558,7 +542,7 @@ export const Gallery: React.FC = () => {
                     <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
                       <SyncStatusBadge status={image.syncStatus} />
                     </div>
-                    
+
                     {/* Single Essential Badge - Only show if parameters exist */}
                     {image.parameters?.model && (
                       <div className="absolute bottom-2 right-2 bg-black/70 backdrop-blur-sm text-white text-[10px] px-2 py-1 rounded-md font-medium opacity-0 group-hover:opacity-100 transition-opacity truncate max-w-[60%]">
@@ -676,16 +660,16 @@ export const Gallery: React.FC = () => {
                   </Button>
                 </div>
               </div>
-              
+
               {/* Parameter Display - Collapsed by Default to Reduce Overload */}
               <div onClick={(e) => e.stopPropagation()} className="p-3 sm:p-4">
-                <ParameterDisplay 
+                <ParameterDisplay
                   parameters={selectedImage.parameters}
                   defaultExpanded={false}
                   showExportButtons={true}
                 />
               </div>
-              
+
               {/* Keyboard Hints - Subtle */}
               {images.length > 1 && (
                 <div className="px-3 sm:px-4 pb-2 sm:pb-3 border-t border-border/30 pt-2 sm:pt-3">

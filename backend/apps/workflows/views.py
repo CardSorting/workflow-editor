@@ -143,7 +143,7 @@ class PresetCategoryViewSet(viewsets.ReadOnlyModelViewSet):
 class PresetViewSet(viewsets.ModelViewSet):
     queryset = Preset.objects.all()
     serializer_class = PresetSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [AllowAny]
 
 class CheckpointsView(views.APIView):
     permission_classes = [AllowAny]
