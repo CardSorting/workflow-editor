@@ -144,3 +144,61 @@ class PresetViewSet(viewsets.ModelViewSet):
     queryset = Preset.objects.all()
     serializer_class = PresetSerializer
     permission_classes = [IsAuthenticatedOrReadOnly]
+
+class CheckpointsView(views.APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        try:
+            # Fetch generic object_info to find the right node
+            response = requests.get(f"{settings.COMFY_API_URL}/object_info")
+            response.raise_for_status()
+            data = response.json()
+            
+            # Try to find a node that looks like a CheckpointLoader
+            # Common names: CheckpointLoaderSimple, CheckpointLoader, etc.
+            # We look for one that has 'ckpt_name' in required inputs
+            
+            checkpoint_list = []
+            
+            target_nodes = ['CheckpointLoaderSimple', 'CheckpointLoader', 'UNETLoader']
+            
+            # Use a set to avoid duplicates
+            all_checkpoints = set()
+            
+            for node_name in target_nodes:
+                if node_name in data:
+                    node_info = data[node_name]
+                    inputs = node_info.get('input', {}).get('required', {})
+                    
+                    # Check for ckpt_name (Checkpoints) or unet_name (UNETs)
+                    for param in ['ckpt_name', 'unet_name']:
+                        if param in inputs:
+                            options_raw = inputs[param]
+                            # ComfyUI object_info returns a list where the first element is the list of options
+                            if isinstance(options_raw, list) and len(options_raw) > 0 and isinstance(options_raw[0], list):
+                                all_checkpoints.update(options_raw[0])
+            
+            # Convert back to sorted list
+            checkpoint_list = sorted(list(all_checkpoints))
+            
+            return Response({"checkpoints": checkpoint_list})
+        except requests.RequestException as e:
+            return Response(
+                {"error": f"Failed to fetch checkpoints: {str(e)}"},
+                status=status.HTTP_502_BAD_GATEWAY
+            )
+
+class CheckpointThumbnailsView(views.APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        # Stub implementation. In the future, this could return cached thumbnails from a DB/Storage.
+        return Response({"thumbnails": {}})
+
+class GenerateCheckpointPreviewView(views.APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        # Stub implementation. Real implementation would trigger a workflow.
+        return Response({"success": False, "error": "Not implemented yet"})
