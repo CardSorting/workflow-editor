@@ -35,27 +35,66 @@ class ValidateWorkflowView(views.APIView):
 class ExecuteWorkflowView(views.APIView):
     permission_classes = [AllowAny]
 
+    def convert_visual_to_comfy(self, visual_workflow):
+        """
+        Convert visual format (nodes, edges) to ComfyUI API format (dict of nodes)
+        """
+        nodes = visual_workflow.get('nodes', [])
+        edges = visual_workflow.get('edges', [])
+        
+        comfy_workflow = {}
+        
+        for node in nodes:
+            node_id = node.get('id')
+            data = node.get('data', {})
+            class_type = data.get('classType')
+            
+            if not node_id or not class_type:
+                continue
+                
+            # Basic node structure
+            comfy_node = {
+                "inputs": data.get('inputs', {}).copy(),
+                "class_type": class_type,
+                "_meta": {
+                    "title": data.get('label', class_type)
+                }
+            }
+            
+            # Add connections from edges
+            for edge in edges:
+                if edge.get('target') == node_id:
+                    target_handle = edge.get('targetHandle')
+                    source_id = edge.get('source')
+                    source_handle = edge.get('sourceHandle', 'output_0')
+                    
+                    # ComfyUI source handles are usually 'output_0', 'output_1', etc.
+                    # We need the index as an integer.
+                    try:
+                        source_index = int(source_handle.replace('output_', ''))
+                    except (ValueError, TypeError):
+                        source_index = 0
+                        
+                    if target_handle:
+                        comfy_node['inputs'][target_handle] = [str(source_id), source_index]
+            
+            comfy_workflow[str(node_id)] = comfy_node
+            
+        return comfy_workflow
+
     def post(self, request):
         workflow = request.data.get('workflow')
         if not workflow:
              return Response({"error": "No workflow provided"}, status=status.HTTP_400_BAD_REQUEST)
 
-        # The external API expects the prompt object directly or wrapped.
+        # If it looks like a visual workflow (has nodes/edges), convert it
+        if isinstance(workflow, dict) and ('nodes' in workflow or 'edges' in workflow):
+            workflow = self.convert_visual_to_comfy(workflow)
+
         # Standard ComfyUI /prompt endpoint expects {"prompt": ...}
-        
-        # If the input is the visual workflow (nodes/links), we might need to rely on the frontend 
-        # to have converted it, or we assume `api.ts` sends the ComfyUI format JSON.
-        # Looking at api.ts, it sends { workflow: visualWorkflow } to /execute-visual/.
-        # However, for a direct ComfyUI proxy, we usually need the ComfyUI format (key-value pairs of node execution).
-        
-        # NOTE: The provided z_image_turbo_workflow.json IS in ComfyUI format (keyed by node ID).
-        # We will assume the frontend (or api.ts) handles conversion or we are forwarding it as is.
-        # If api.ts sends visual workflow, we'd need a converter. 
-        # For this step, we'll try sending the payload as "prompt".
-        
         payload = {
             "prompt": workflow,
-            "client_id": str(uuid.uuid4()) # ComfyUI often wants a client_id
+            "client_id": str(uuid.uuid4())
         }
 
         try:

@@ -117,16 +117,19 @@ const EditorContent: React.FC = () => {
     const checkpointParam = searchParams.get('checkpoint');
     const checkpoint = checkpointParam || sessionStorage.getItem('selectedCheckpoint');
 
-    // Load preset if we have a preset ID and it's different from the last one loaded
-    if (presetId && presetId !== lastPresetIdRef.current) {
-      lastPresetIdRef.current = presetId;
+    // Load preset if we have a preset ID or use default if none provided
+    const DEFAULT_PRESET_ID = '7ecb7e43-c0d7-5add-9b40-6457b4dd2b6a';
+    const effectivePresetId = presetId || DEFAULT_PRESET_ID;
+
+    if (effectivePresetId && effectivePresetId !== lastPresetIdRef.current) {
+      lastPresetIdRef.current = effectivePresetId;
 
       const loadPreset = async () => {
         try {
           // Clear existing nodes before loading new preset
           clearWorkflow();
 
-          const preset = await apiClient.getPreset(presetId);
+          const preset = await apiClient.getPreset(effectivePresetId);
 
           // Validate preset data
           if (!preset) {
