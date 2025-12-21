@@ -13,13 +13,24 @@ echo "Deploying to Project: $PROJECT_ID"
 # ==========================================
 echo "Building and deploying Backend..."
 cd backend
+# Load secrets from .env if present (in root)
+if [ -f ../.env ]; then
+  echo "Loading secrets from ../.env..."
+  export $(grep -v '^#' ../.env | xargs)
+fi
+
+SECRET_KEY=${SECRET_KEY:-"django-insecure-prod-key-change-me"}
+COMFY_API_URL=${COMFY_API_URL:-"https://cardsorting--comfyui-api-debug-web.modal.run"}
+
+echo "Deploying with COMFY_API_URL: $COMFY_API_URL"
+
 gcloud builds submit --tag gcr.io/$PROJECT_ID/$BACKEND_SERVICE .
 gcloud run deploy $BACKEND_SERVICE \
   --image gcr.io/$PROJECT_ID/$BACKEND_SERVICE \
   --platform managed \
   --region $REGION \
   --allow-unauthenticated \
-  --set-env-vars DEBUG=False,ALLOWED_HOSTS="*"
+  --set-env-vars DEBUG=False,ALLOWED_HOSTS="*",SECRET_KEY="$SECRET_KEY",COMFY_API_URL="$COMFY_API_URL"
 
 # Get Backend URL
 BACKEND_URL=$(gcloud run services describe $BACKEND_SERVICE --platform managed --region $REGION --format 'value(status.url)')

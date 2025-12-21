@@ -352,7 +352,7 @@ class AuthService {
 
         const baseURL = isLocalhost
           ? '/api/auth'
-          : `${API_BASE_URL || 'https://dreambeesai.com'}/api/auth`;
+          : `${API_BASE_URL}/api/auth`;
 
         // Ensure HTTPS in production
         if (!isLocalhost && !baseURL.startsWith('https://')) {
@@ -430,7 +430,7 @@ class AuthService {
 
     const baseURL = isLocalhost
       ? '/api/auth'
-      : `${API_BASE_URL || 'https://dreambeesai.com'}/api/auth`;
+      : `${API_BASE_URL}/api/auth`;
 
     // Ensure HTTPS in production
     if (!isLocalhost && !baseURL.startsWith('https://')) {
@@ -495,7 +495,7 @@ class AuthService {
 
     const baseURL = isLocalhost
       ? '/api/auth'
-      : `${API_BASE_URL || 'https://dreambeesai.com'}/api/auth`;
+      : `${API_BASE_URL}/api/auth`;
 
     // Ensure HTTPS in production
     if (!isLocalhost && !baseURL.startsWith('https://')) {
@@ -557,7 +557,7 @@ class AuthService {
 
         const baseURL = isLocalhost
           ? '/api/auth'
-          : `${API_BASE_URL || 'https://dreambeesai.com'}/api/auth`;
+          : `${API_BASE_URL}/api/auth`;
 
         const accessToken = this.getAccessToken();
 
@@ -589,7 +589,7 @@ class AuthService {
 
     const baseURL = isLocalhost
       ? '/api/auth'
-      : `${API_BASE_URL || 'https://dreambeesai.com'}/api/auth`;
+      : `${API_BASE_URL}/api/auth`;
 
     const authHeader = await this.getAuthorizationHeader();
     if (!authHeader) {

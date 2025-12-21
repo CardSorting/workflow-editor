@@ -22,7 +22,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
       try {
         // Check if we have a valid token (this will trigger refresh if needed)
         const token = authService.getAccessToken();
-        
+
         if (token) {
           // Token exists, verify it's still valid by checking user
           // This will automatically refresh if token is expired but refresh token is valid
@@ -52,6 +52,8 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
         }
       } catch (error) {
         console.error('Auth check failed:', error);
+        // Ensure tokens are cleared on unexpected errors to prevent redirect loops
+        authService.clearTokens();
         setIsAuthenticated(false);
       } finally {
         setIsLoading(false);
