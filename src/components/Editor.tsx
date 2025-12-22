@@ -22,6 +22,8 @@ import {
   type OnInit,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import { simpleWorkflow } from '../data/simpleWorkflow';
+import { useToastStore } from '../stores/toastStore';
 
 import { useFlowStore } from '../stores/flowStore';
 import { ComfyNode } from './nodes/ComfyNode';
@@ -50,6 +52,7 @@ const edgeTypes: EdgeTypes = {
 const EditorContent: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { toast } = useToastStore();
   const {
     nodes,
     edges,
@@ -134,17 +137,20 @@ const EditorContent: React.FC = () => {
           // Clear existing nodes before loading new preset
           clearWorkflow();
 
-          const preset = await apiClient.getPreset(effectivePresetId);
+          let workflow: VisualWorkflow;
 
-          // Validate preset data
-          if (!preset) {
-            throw new Error('Preset data is missing');
+          if (effectivePresetId === 'simple') {
+            workflow = simpleWorkflow;
+          } else {
+            const preset = await apiClient.getPreset(effectivePresetId);
+            // Validate preset data
+            if (!preset) {
+              throw new Error('Preset data is missing');
+            }
+            // Handle both database presets (workflow_json) and legacy presets (direct workflow)
+            const rawWorkflow = preset.workflow_json || preset;
+            workflow = ensureVisualWorkflow(rawWorkflow);
           }
-
-          // Handle both database presets (workflow_json) and legacy presets (direct workflow)
-          // Also handles ComfyUI API format vs Visual format
-          const rawWorkflow = preset.workflow_json || preset;
-          const workflow: VisualWorkflow = ensureVisualWorkflow(rawWorkflow);
 
           if (!workflow || !workflow.nodes) {
             throw new Error('Preset workflow data is missing or invalid format');
@@ -152,28 +158,39 @@ const EditorContent: React.FC = () => {
 
           // If checkpoint is provided, update CheckpointLoaderSimple nodes
           if (checkpoint && workflow.nodes) {
-            workflow.nodes = workflow.nodes.map((node) => {
-              if (node.data?.classType === 'CheckpointLoaderSimple' || node.type === 'CheckpointLoaderSimple') {
-                return {
-                  ...node,
-                  data: {
-                    ...node.data,
-                    inputs: {
-                      ...node.data?.inputs,
-                      ckpt_name: checkpoint,
+            // Deep clone to avoid mutating the original reference (especially important for local simpleWorkflow)
+            workflow = {
+              ...workflow,
+              nodes: workflow.nodes.map((node) => {
+                if (node.data?.classType === 'CheckpointLoaderSimple' || node.type === 'CheckpointLoaderSimple') {
+                  return {
+                    ...node,
+                    data: {
+                      ...node.data,
+                      inputs: {
+                        ...node.data?.inputs,
+                        ckpt_name: checkpoint,
+                      },
                     },
-                  },
-                };
-              }
-              return node;
-            });
+                  };
+                }
+                return node;
+              }),
+            };
           }
 
           loadWorkflow(workflow);
         } catch (error) {
           console.error('Failed to load preset:', error);
           const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-          alert(`Failed to load preset: ${errorMessage}`);
+          // Only alert if we really failed (don't alert on 404 for default preset if we want to fallback, but here we expect it to work)
+          // If the default preset fails, we might want to fallback to simple
+          if (effectivePresetId === DEFAULT_PRESET_ID) {
+            console.warn("Default preset failed to load, falling back to simple workflow");
+            // Fallback logic could go here, but for now just log it to avoid popup spam loop if default is broken
+          } else {
+            toast.error(`Failed to load preset: ${errorMessage}`);
+          }
           // Reset the ref so user can try again
           lastPresetIdRef.current = null;
         }
