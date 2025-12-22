@@ -33,7 +33,6 @@ import {
     Grid,
     Copy,
     Check,
-    FileText,
     Wand2,
     AlignLeft,
     ArrowRight,
@@ -325,131 +324,155 @@ export const FormView: React.FC = () => {
                         </h1>
                     </header>
 
-                    {/* Batch Configuration Section */}
+                    {/* Batch Configuration Hub */}
                     {batchMode && (
-                        <div className="p-6 border-2 border-primary/20 bg-primary/5 rounded-3xl shadow-xl animate-in fade-in slide-in-from-top-4 duration-500">
-                            <div className="space-y-6">
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-10 h-10 rounded-xl bg-primary/20 flex items-center justify-center text-primary">
-                                            <FileText className="w-5 h-5" />
+                        <div className="p-8 border-2 border-primary/30 bg-primary/[0.02] rounded-[2.5rem] shadow-2xl shadow-primary/5 animate-in fade-in slide-in-from-top-4 duration-700 relative overflow-hidden group/batch">
+                            <div className="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2 pointer-events-none" />
+
+                            <div className="relative space-y-8">
+                                {/* Hub Header */}
+                                <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                                    <div className="flex items-center gap-4">
+                                        <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center text-primary shadow-inner border border-primary/20">
+                                            <Zap className="w-7 h-7 fill-current" />
                                         </div>
                                         <div>
-                                            <h3 className="font-bold text-foreground">Batch Import</h3>
-                                            <p className="text-xs text-muted-foreground">Process multiple iterations at once</p>
+                                            <h3 className="text-xl font-black text-foreground tracking-tight">Batch Engine</h3>
+                                            <div className="flex items-center gap-2 mt-0.5">
+                                                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                                                <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">High-Throughput Mode Active</p>
+                                            </div>
                                         </div>
                                     </div>
 
-                                    <div className="flex bg-muted/50 p-1 rounded-lg border border-border/50">
+                                    <div className="flex bg-black/5 p-1.5 rounded-2xl border border-white/5 backdrop-blur-md">
                                         <button
                                             onClick={() => setBatchStrategy('list')}
-                                            className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all ${batchStrategy === 'list' ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                                            className={`flex items-center gap-2.5 px-5 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all duration-300 ${batchStrategy === 'list' ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20 scale-105' : 'text-muted-foreground hover:text-foreground hover:bg-black/5'}`}
                                         >
-                                            <List className="w-3 h-3" />
+                                            <List className="w-4 h-4" />
                                             Sequential
                                         </button>
                                         <button
                                             onClick={() => setBatchStrategy('grid')}
-                                            className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all ${batchStrategy === 'grid' ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                                            className={`flex items-center gap-2.5 px-5 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all duration-300 ${batchStrategy === 'grid' ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20 scale-105' : 'text-muted-foreground hover:text-foreground hover:bg-black/5'}`}
                                         >
-                                            <Grid className="w-3 h-3" />
-                                            Grid
+                                            <Grid className="w-4 h-4" />
+                                            Grid Array
                                         </button>
                                     </div>
                                 </div>
 
-                                <div className="space-y-3">
-                                    <div className="flex items-center justify-between">
-                                        <div className="flex items-center gap-3">
-                                            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground flex items-center gap-2">
-                                                JSON Configuration
+                                {/* Main Editor Section */}
+                                <div className="space-y-4">
+                                    <div className="flex items-center justify-between px-1">
+                                        <div className="flex items-center gap-4">
+                                            <label className="text-[10px] font-black uppercase tracking-[0.25em] text-muted-foreground">
+                                                Runtime Configuration
                                             </label>
                                             {taskCount > 0 && (
-                                                <div className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-black animate-in zoom-in duration-300">
-                                                    {taskCount} {taskCount === 1 ? 'Task' : 'Tasks'} Estimated
+                                                <div className="px-3 py-1 rounded-full bg-primary/10 text-primary text-[10px] font-black flex items-center gap-2 border border-primary/20">
+                                                    <RefreshCw className="w-3 h-3 animate-spin-slow" />
+                                                    {taskCount} {taskCount === 1 ? 'Task' : 'Parallel Tasks'}
                                                 </div>
                                             )}
-                                            {batchError && <span className="text-red-500 text-[10px] font-bold">({batchError})</span>}
                                         </div>
-                                        <div className="flex items-center gap-3">
+
+                                        <div className="flex items-center gap-4">
                                             <button
                                                 onClick={handlePrettify}
-                                                className="flex items-center gap-1.5 text-[10px] font-bold text-muted-foreground hover:text-primary transition-colors"
-                                                title="Format JSON"
+                                                className="group flex items-center gap-2 text-[10px] font-black uppercase tracking-wider text-muted-foreground hover:text-primary transition-all underline-offset-4 hover:underline"
                                             >
-                                                <AlignLeft className="w-3 h-3" />
+                                                <AlignLeft className="w-3.5 h-3.5" />
                                                 Prettify
                                             </button>
                                             <button
                                                 onClick={() => handleCopy()}
-                                                className="flex items-center gap-1.5 text-[10px] font-bold text-primary hover:underline"
+                                                className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest bg-primary/10 text-primary px-3 py-1.5 rounded-lg border border-primary/20 hover:bg-primary hover:text-primary-foreground transition-all active:scale-95"
                                             >
-                                                {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                                                {copied ? 'Copied!' : 'Copy Template'}
+                                                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                                                {copied ? 'Copied' : 'Template'}
                                             </button>
                                         </div>
                                     </div>
 
-                                    <div className="relative group">
-                                        <textarea
-                                            value={batchJson}
-                                            onChange={(e) => {
-                                                setBatchJson(e.target.value);
-                                                setBatchError(null);
-                                            }}
-                                            placeholder={`Paste your JSON here...\nExample:\n${template}`}
-                                            className={`w-full min-h-[200px] p-4 rounded-xl bg-card border font-mono text-xs leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all ${batchError ? 'border-red-500/50' : 'border-border group-hover:border-primary/30'}`}
-                                        />
-                                        {!batchJson && (
-                                            <div className="absolute inset-0 pointer-events-none p-4 text-muted-foreground/30 font-mono text-xs whitespace-pre">
-                                                {template}
-                                            </div>
-                                        )}
+                                    <div className="relative group/editor">
+                                        <div className="absolute inset-0 bg-gradient-to-br from-primary/20 to-indigo-500/20 rounded-[2rem] blur-xl opacity-0 group-hover/editor:opacity-40 transition-opacity duration-500" />
+                                        <div className={`relative rounded-[2rem] border-2 transition-all duration-300 overflow-hidden shadow-inner ${batchError ? 'border-red-500/40' : 'border-border/50 group-hover/editor:border-primary/40'}`}>
+                                            <textarea
+                                                value={batchJson}
+                                                onChange={(e) => {
+                                                    setBatchJson(e.target.value);
+                                                    setBatchError(null);
+                                                }}
+                                                placeholder={`// Paste your JSON here...\n// Example:\n${template}`}
+                                                className="w-full min-h-[280px] p-6 bg-black/40 text-primary font-mono text-sm leading-relaxed resize-y focus:outline-none backdrop-blur-xl selection:bg-primary/30"
+                                                spellCheck={false}
+                                            />
+                                            {!batchJson && (
+                                                <div className="absolute inset-0 pointer-events-none p-6 text-muted-foreground/20 font-mono text-sm whitespace-pre">
+                                                    {template}
+                                                </div>
+                                            )}
+
+                                            {batchError && (
+                                                <div className="absolute bottom-4 right-4 animate-in slide-in-from-bottom-2 duration-300">
+                                                    <div className="flex items-center gap-2 px-4 py-2 bg-red-500 text-white rounded-full text-[10px] font-black uppercase tracking-widest shadow-xl ring-4 ring-red-500/10">
+                                                        <AlertCircle className="w-3.5 h-3.5" />
+                                                        {batchError}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div className="p-4 rounded-xl bg-card/50 border border-border/50 space-y-3">
-                                        <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-                                            <Wand2 className="w-3 h-3" />
-                                            Quick Templates
-                                        </p>
-                                        <div className="flex flex-wrap gap-2">
-                                            <button
-                                                onClick={() => applyTemplate('seedSweep')}
-                                                className="px-2.5 py-1.5 rounded-lg bg-muted hover:bg-primary/10 hover:text-primary text-[10px] font-bold border border-border/50 transition-all flex items-center gap-2 group"
-                                            >
-                                                Seed Sweep
-                                                <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all" />
-                                            </button>
-                                            <button
-                                                onClick={() => applyTemplate('promptVariations')}
-                                                className="px-2.5 py-1.5 rounded-lg bg-muted hover:bg-primary/10 hover:text-primary text-[10px] font-bold border border-border/50 transition-all flex items-center gap-2 group"
-                                            >
-                                                Prompt Variations
-                                                <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all" />
-                                            </button>
-                                            <button
-                                                onClick={() => applyTemplate('fullProduction')}
-                                                className="px-2.5 py-1.5 rounded-lg bg-muted hover:bg-primary/10 hover:text-primary text-[10px] font-bold border border-border/50 transition-all flex items-center gap-2 group"
-                                            >
-                                                Full Production
-                                                <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all" />
-                                            </button>
+                                {/* Discovery & Context Footer */}
+                                <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+                                    {/* Blueprint Discovery */}
+                                    <div className="lg:col-span-3 space-y-4">
+                                        <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground flex items-center gap-2 px-1">
+                                            <Wand2 className="w-3.5 h-3.5" />
+                                            Runtime Blueprints
+                                        </h4>
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                            {[
+                                                { id: 'seedSweep', label: 'Seed Sweep', desc: 'Entropy Testing' },
+                                                { id: 'promptVariations', label: 'Prompts', desc: 'Semantic Variancy' },
+                                                { id: 'fullProduction', label: 'Director Mode', desc: 'Full Parameter Control' }
+                                            ].map((btn) => (
+                                                <button
+                                                    key={btn.id}
+                                                    onClick={() => applyTemplate(btn.id as any)}
+                                                    className="flex flex-col items-start gap-1 p-4 rounded-3xl bg-card border border-border/50 hover:border-primary/40 hover:bg-primary/[0.03] transition-all group/btn text-left shadow-sm hover:shadow-md"
+                                                >
+                                                    <span className="text-xs font-black text-foreground group-hover/btn:text-primary transition-colors">{btn.label}</span>
+                                                    <span className="text-[9px] font-medium text-muted-foreground uppercase tracking-widest flex items-center gap-1">
+                                                        {btn.desc}
+                                                        <ArrowRight className="w-2.5 h-2.5 opacity-0 -translate-x-2 group-hover/btn:opacity-100 group-hover/btn:translate-x-0 transition-all" />
+                                                    </span>
+                                                </button>
+                                            ))}
                                         </div>
                                     </div>
 
-                                    <div className="p-4 rounded-xl bg-card/50 border border-border/50">
-                                        <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-3 flex items-center gap-2">
-                                            <AlertCircle className="w-3 h-3" />
-                                            Target Node IDs
-                                        </p>
-                                        <div className="flex flex-wrap gap-2 max-h-[100px] overflow-y-auto pr-2">
-                                            {nodes.filter(n => n.data.classType).map(node => (
-                                                <div key={node.id} className="px-2 py-1 rounded bg-muted text-[10px] font-mono border border-border/50 text-foreground/70">
-                                                    <span className="text-primary font-bold">{node.id}</span>: {node.data.label || node.data.classType}
-                                                </div>
-                                            ))}
+                                    {/* Virtual Node Register */}
+                                    <div className="lg:col-span-2 space-y-4">
+                                        <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground flex items-center gap-2 px-1">
+                                            <Box className="w-3.5 h-3.5" />
+                                            Target Schema
+                                        </h4>
+                                        <div className="p-4 rounded-[2rem] bg-black/5 border border-border/40 backdrop-blur-sm max-h-[128px] overflow-y-auto custom-scrollbar">
+                                            <div className="grid grid-cols-1 gap-2">
+                                                {nodes.filter(n => n.data.classType).map(node => (
+                                                    <div key={node.id} className="flex items-center justify-between gap-3 text-[10px] font-mono group/id leading-none">
+                                                        <span className="text-muted-foreground uppercase tracking-tighter truncate">{node.data.label || node.data.classType}</span>
+                                                        <span className="w-8 h-4 rounded bg-primary/10 text-primary flex items-center justify-center font-black border border-primary/20 shrink-0">
+                                                            {node.id}
+                                                        </span>
+                                                    </div>
+                                                ))}
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
