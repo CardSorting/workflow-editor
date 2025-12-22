@@ -229,7 +229,31 @@ class CheckpointsView(views.APIView):
             response = requests.get(f"{settings.COMFY_API_URL}/object_info", timeout=10)
             response.raise_for_status()
             data = response.json()
-            # ...
+            # Try to find a node that looks like a CheckpointLoader
+            # Common names: CheckpointLoaderSimple, CheckpointLoader, etc.
+            # We look for one that has 'ckpt_name' in required inputs
+            
+            checkpoint_list = []
+            
+            target_nodes = ['CheckpointLoaderSimple', 'CheckpointLoader', 'UNETLoader']
+            
+            # Use a set to avoid duplicates
+            all_checkpoints = set()
+            
+            for node_name in target_nodes:
+                if node_name in data:
+                    node_info = data[node_name]
+                    inputs = node_info.get('input', {}).get('required', {})
+                    
+                    # Check for ckpt_name (Checkpoints) or unet_name (UNETs)
+                    for param in ['ckpt_name', 'unet_name']:
+                        if param in inputs:
+                            options_raw = inputs[param]
+                            # ComfyUI object_info returns a list where the first element is the list of options
+                            if isinstance(options_raw, list) and len(options_raw) > 0 and isinstance(options_raw[0], list):
+                                all_checkpoints.update(options_raw[0])
+            
+            # Convert back to sorted list
             checkpoint_list = sorted(list(all_checkpoints))
             
             return Response({"checkpoints": checkpoint_list})
