@@ -14,10 +14,10 @@ class NodeTypesView(views.APIView):
 
     def get(self, request):
         try:
-            response = requests.get(f"{settings.COMFY_API_URL}/object_info", timeout=10)
+            response = requests.get(f"{settings.COMFY_API_URL}/object_info", timeout=30)
             response.raise_for_status()
             return Response(response.json())
-        except requests.RequestException as e:
+        except Exception as e:
             print(f"❌ Error fetching node types: {e}")
             return Response(
                 {"error": f"Failed to fetch node types: {str(e)}"},
@@ -100,7 +100,7 @@ class ExecuteWorkflowView(views.APIView):
 
         try:
             print(f"🚀 Submitting workflow to ComfyUI: {settings.COMFY_API_URL}")
-            response = requests.post(f"{settings.COMFY_API_URL}/prompt", json=payload, timeout=20)
+            response = requests.post(f"{settings.COMFY_API_URL}/prompt", json=payload, timeout=60)
             response.raise_for_status()
             data = response.json()
             
@@ -113,7 +113,7 @@ class ExecuteWorkflowView(views.APIView):
                 "status": "queued",
                 "message": "Workflow execution queued"
             })
-        except requests.RequestException as e:
+        except Exception as e:
              print(f"❌ Error submitting workflow: {e}")
              return Response(
                 {"error": f"Failed to execute workflow: {str(e)}"},
@@ -226,7 +226,8 @@ class CheckpointsView(views.APIView):
     def get(self, request):
         try:
             # Fetch generic object_info to find the right node
-            response = requests.get(f"{settings.COMFY_API_URL}/object_info", timeout=10)
+            # Increased timeout to 60s for cold starts
+            response = requests.get(f"{settings.COMFY_API_URL}/object_info", timeout=60)
             response.raise_for_status()
             data = response.json()
             # Try to find a node that looks like a CheckpointLoader
@@ -257,7 +258,7 @@ class CheckpointsView(views.APIView):
             checkpoint_list = sorted(list(all_checkpoints))
             
             return Response({"checkpoints": checkpoint_list})
-        except requests.RequestException as e:
+        except Exception as e:
             print(f"❌ Error fetching checkpoints: {e}")
             return Response(
                 {"error": f"Failed to fetch checkpoints: {str(e)}"},
