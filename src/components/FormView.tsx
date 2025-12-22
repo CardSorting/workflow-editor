@@ -94,8 +94,13 @@ export const FormView: React.FC = () => {
 
     const setAspectRatio = (width: number, height: number) => {
         if (formNodes.sizeNode) {
-            handleInputChange(formNodes.sizeNode.id, 'width', width);
-            handleInputChange(formNodes.sizeNode.id, 'height', height);
+            updateNodeData(formNodes.sizeNode.id, {
+                inputs: {
+                    ...formNodes.sizeNode.data.inputs,
+                    width,
+                    height,
+                },
+            });
         }
     };
 
