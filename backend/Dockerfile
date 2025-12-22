@@ -26,6 +26,9 @@ RUN pip install --no-cache-dir -r requirements.txt && pip install gunicorn
 # Copy project
 COPY . /app/
 
+# Collect static files
+RUN python manage.py collectstatic --noinput
+
 # Expose port
 EXPOSE 8080
 
