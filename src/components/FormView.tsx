@@ -26,7 +26,9 @@ import {
     Settings2,
     AlertCircle,
     Clock,
-    Trash2
+    Trash2,
+    Box,
+    ChevronRight,
 } from 'lucide-react';
 import { useCheckpointModal } from '../contexts/CheckpointModalContext';
 
@@ -183,17 +185,20 @@ export const FormView: React.FC = () => {
                         <div className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-card border border-border shadow-sm">
                             <button
                                 onClick={handleModelClick}
-                                className="flex-1 flex items-center gap-3 px-4 py-2 rounded-xl bg-accent/30 hover:bg-accent/50 transition-all text-left group border border-border/50"
+                                className="flex-1 flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-card hover:bg-accent/50 transition-all text-left group border border-border/50 shadow-sm hover:shadow-md hover:border-primary/20"
                             >
-                                <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary group-hover:scale-110 transition-transform">
-                                    <Zap className="w-5 h-5 fill-current" />
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-500/10 to-indigo-500/10 flex items-center justify-center text-blue-600 group-hover:scale-105 transition-transform border border-blue-200/20">
+                                        <Box className="w-5 h-5" />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground group-hover:text-primary transition-colors">Active Model</p>
+                                        <p className="text-sm font-bold truncate text-foreground">
+                                            {formNodes.checkpointNode?.data.inputs?.ckpt_name || formNodes.unetNode?.data.inputs?.unet_name || 'Select Model...'}
+                                        </p>
+                                    </div>
                                 </div>
-                                <div className="min-w-0">
-                                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Active Model</p>
-                                    <p className="text-sm font-semibold truncate text-foreground">
-                                        {formNodes.checkpointNode?.data.inputs?.ckpt_name || formNodes.unetNode?.data.inputs?.unet_name || 'Select Model...'}
-                                    </p>
-                                </div>
+                                <ChevronRight className="w-5 h-5 text-muted-foreground/50 group-hover:text-primary transition-colors" />
                             </button>
 
                             <Button
