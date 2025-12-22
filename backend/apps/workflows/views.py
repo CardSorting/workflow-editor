@@ -299,37 +299,47 @@ class TaskStatusView(views.APIView):
                     print(f"✨ Task {task_id} completed!")
                     # Task is completed
                     task_data = data[task_id]
-                    outputs = task_data.get('outputs', {})
+                    print(f"🔍 Debug History Data for {task_id}: {json.dumps(task_data, default=str)}")
                     
+                    outputs = task_data.get('outputs', {})
+                    print(f"🔍 Debug Outputs for {task_id}: {json.dumps(outputs, default=str)}")
+
                     images_list = []
                     node_images = {}
                     
                     for node_id, node_output in outputs.items():
-                        if 'images' in node_output:
-                            node_uploads = []
-                            for img in node_output['images']:
-                                # Correct Modal URL format: /outputs/{filename}
-                                # The filename includes subfolder if any in ComfyUI output
-                                filename = img['filename']
-                                if img.get('subfolder'):
-                                    filename = f"{img['subfolder']}/{filename}"
+                        # Handle images, gifs, and videos
+                        for output_type in ['images', 'gifs', 'videos']:
+                            if output_type in node_output:
+                                node_uploads = []
+                                for img in node_output[output_type]:
+                                    # Correct Modal URL format: /outputs/{filename}
+                                    # The filename includes subfolder if any in ComfyUI output
+                                    filename = img['filename']
+                                    if img.get('subfolder'):
+                                        filename = f"{img['subfolder']}/{filename}"
+                                        
+                                    img_url = f"{settings.COMFY_API_URL}/outputs/{filename}"
                                     
-                                img_url = f"{settings.COMFY_API_URL}/outputs/{filename}"
+                                    img_obj = {
+                                        "url": img_url,
+                                        "filename": img['filename'],
+                                        "type": img.get('type', 'output'),
+                                        "node_id": node_id
+                                    }
+                                    images_list.append(img_obj)
+                                    node_uploads.append(img_obj)
                                 
-                                img_obj = {
-                                    "url": img_url,
-                                    "filename": img['filename'],
-                                    "type": img.get('type', 'output'),
-                                    "node_id": node_id
+                                node_images[node_id] = {
+                                    "type": output_type,
+                                    "uploads": node_uploads
                                 }
-                                images_list.append(img_obj)
-                                node_uploads.append(img_obj)
-                            
-                            node_images[node_id] = {
-                                "type": "images",
-                                "uploads": node_uploads
-                            }
                     
+                    if not images_list:
+                         print(f"⚠️ Warning: Task {task_id} completed but no images found in outputs.")
+
+                    print(f"Returning {len(images_list)} images to client.")
+
                     return Response({
                         "status": "completed",
                         "task_id": task_id,
