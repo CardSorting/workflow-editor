@@ -120,6 +120,88 @@ class ExecuteWorkflowView(views.APIView):
                 status=status.HTTP_502_BAD_GATEWAY
             )
 
+class ExecuteBatchWorkflowView(ExecuteWorkflowView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        base_workflow_data = request.data.get('base_workflow')
+        batch_data = request.data.get('batch_data')
+
+        if not base_workflow_data or not batch_data or not isinstance(batch_data, list):
+             return Response({"error": "Invalid request. 'base_workflow' and 'batch_data' (list) are required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        # 1. Convert visual workflow to ComfyUI format ONCE
+        # We can optimize by converting the base first, then cloning it for each item.
+        # Alternatively, apply overrides to visual workflow then convert. 
+        # Applying to visual is safer if the convert logic does complex things.
+        # But applying to Comfy structure is faster.
+        # Let's apply to Comfy structure for performance, assuming simple overrides.
+        
+        try:
+            # Helper to clone dict
+            def clone(d):
+                return json.loads(json.dumps(d))
+
+            comfy_base = self.convert_visual_to_comfy(base_workflow_data)
+            queued_tasks = []
+
+            print(f"🚀 Starting batch execution of {len(batch_data)} items")
+
+            for i, batch_item in enumerate(batch_data):
+                # Clone the base workflow
+                current_workflow = clone(comfy_base)
+
+                # Apply overrides
+                # batch_item example: { "3": { "seed": 123 } }
+                # Key is Node ID (or Label, but we'll stick to ID for backend simplicity preferably, 
+                # but frontend sends IDs so we match on IDs).
+                
+                for node_id, inputs in batch_item.items():
+                    # ComfyUI workflow keys are Node IDs
+                    if node_id in current_workflow:
+                        node = current_workflow[node_id]
+                        if 'inputs' in node:
+                            node['inputs'].update(inputs)
+                    else:
+                        # If node ID not found directly, maybe we need to be smarter?
+                        # For now, just log and skip
+                        print(f"⚠️ Batch item {i}: Node {node_id} not found in base workflow")
+
+                # Submit to ComfyUI
+                payload = {
+                    "prompt": current_workflow,
+                    "client_id": str(uuid.uuid4())
+                }
+                
+                # We do sequential requests to ComfyUI to avoid overwhelming it (though it has a queue)
+                # But we don't wait for completion here (fire and forget)
+                response = requests.post(f"{settings.COMFY_API_URL}/prompt", json=payload, timeout=30)
+                response.raise_for_status()
+                data = response.json()
+                
+                prompt_id = data.get('prompt_id')
+                queued_tasks.append({
+                    "task_id": prompt_id,
+                    "status": "queued",
+                    "index": i
+                })
+                
+                # Small delay to ensure order?
+                # time.sleep(0.1) 
+
+            print(f"✅ Batch execution queued {len(queued_tasks)} tasks")
+            return Response({
+                "tasks": queued_tasks,
+                "message": f"Successfully queued {len(queued_tasks)} workflows"
+            })
+
+        except Exception as e:
+             print(f"❌ Error in batch execution: {e}")
+             return Response(
+                {"error": f"Failed to execute batch: {str(e)}"},
+                status=status.HTTP_502_BAD_GATEWAY
+            )
+
 class TaskStatusView(views.APIView):
     permission_classes = [AllowAny]
 

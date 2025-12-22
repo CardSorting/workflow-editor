@@ -143,6 +143,25 @@ class APIClient {
   }
 
   /**
+   * Execute a batch of workflows on the backend
+   * @param visualWorkflow Base workflow to be modified
+   * @param batchData list of overrides
+   */
+  async executeBatchWorkflow(
+    visualWorkflow: VisualWorkflow,
+    batchData: any[]
+  ): Promise<{ tasks: Array<{ task_id: string; status: string; index: number }>; message: string }> {
+    const response = await this.client.post<{ tasks: Array<{ task_id: string; status: string; index: number }>; message: string }>(
+      '/batch-execute/',
+      {
+        base_workflow: visualWorkflow,
+        batch_data: batchData
+      }
+    );
+    return response.data;
+  }
+
+  /**
    * Get the status of a workflow execution task
    */
   async getTaskStatus(taskId: string): Promise<{

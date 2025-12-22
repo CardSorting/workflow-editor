@@ -106,69 +106,33 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
       toast.info(`Starting batch execution of ${batchData.length} items...`);
       setIsExecuting(true);
 
-      for (let i = 0; i < batchData.length; i++) {
-        const batchItem = batchData[i];
-
-        // Clone nodes to apply overrides
-        const currentNodes = JSON.parse(JSON.stringify(nodes));
-
-        // Apply overrides
-        // Expecting batchItem to be: { "node_title_or_id": { "input_name": value } }
-        Object.entries(batchItem).forEach(([key, inputs]) => {
-          // Find node by ID or Class Type (Title)
-          let node = currentNodes.find((n: any) => n.id === key);
-          if (!node) {
-            // Try finding by Title/Label if set, or classType
-            node = currentNodes.find((n: any) => n.data.label === key || n.data.classType === key);
-          }
-
-          if (!node) {
-            console.warn(`Batch processing: Node '${key}' not found.`);
-            // We continue, maybe the user knows what they are doing (unused param)
-            return;
-          }
-
-          if (node && typeof inputs === 'object') {
-            // Deep merge inputs 
-            node.data.inputs = { ...node.data.inputs, ...(inputs as any) };
-          }
-        });
-
-        // Prepare visual workflow
-        const visualWorkflow = {
-          nodes: currentNodes.map((node: any) => ({
-            id: node.id,
-            type: node.type || node.data.classType,
-            position: node.position,
-            data: {
-              classType: node.data.classType,
-              inputs: node.data.inputs || {},
-            },
+      // Prepare base visual workflow
+      const visualWorkflow = {
+        nodes: nodes.map((node: any) => ({
+          id: node.id,
+          type: node.type || node.data.classType,
+          position: node.position,
+          data: {
+            classType: node.data.classType,
+            inputs: node.data.inputs || {},
+          },
+        })),
+        edges: edges
+          .filter((edge) => edge.source && edge.target && edge.targetHandle)
+          .map((edge) => ({
+            id: edge.id,
+            source: edge.source as string,
+            target: edge.target as string,
+            sourceHandle: edge.sourceHandle || '',
+            targetHandle: edge.targetHandle || '',
           })),
-          edges: edges
-            .filter((edge) => edge.source && edge.target && edge.targetHandle)
-            .map((edge) => ({
-              id: edge.id,
-              source: edge.source as string,
-              target: edge.target as string,
-              sourceHandle: edge.sourceHandle || '',
-              targetHandle: edge.targetHandle || '',
-            })),
-        };
+      };
 
-        // Execute
-        try {
-          toast.info(`Executing batch item ${i + 1}/${batchData.length}...`);
-          // We reuse the basic execution flow but we can't easily poll for all in this loop without blocking 
-          // simple wait_for_completion logic
-          await apiClient.executeWorkflow(visualWorkflow, true, true);
-        } catch (err) {
-          console.error(`Batch item ${i + 1} failed:`, err);
-          toast.error(`Batch item ${i + 1} failed.`);
-        }
-      }
+      const result = await apiClient.executeBatchWorkflow(visualWorkflow, batchData);
+      toast.success(result.message);
 
-      toast.success('Batch execution completed!');
+      // Note: We are not polling for batch results here as it's a "fire and forget" 
+      // operation to the queue. The user can check status via the API if needed later.
     } catch (error) {
       console.error('Batch import failed:', error);
       toast.error('Failed to process batch: ' + (error instanceof Error ? error.message : String(error)));
