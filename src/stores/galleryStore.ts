@@ -52,7 +52,7 @@ interface GalleryState {
   syncQueue: SyncQueueItem[];
   isBatchSyncing: boolean;
   lastBatchSync?: Date;
-  
+
   // Actions
   addExecution: (execution: Omit<GalleryExecution, 'id' | 'date'>) => string;
   addImagesToExecution: (executionId: string, images: Omit<GalleryImage, 'id' | 'executionId' | 'executionDate'>[]) => void;
@@ -66,7 +66,7 @@ interface GalleryState {
   removeExecution: (executionId: string) => void;
   clearGallery: () => void;
   getExecutionImages: (executionId?: string) => GalleryImage[];
-  getLatestImages: (limit?: number) => GalleryImage[];
+  getLatestImages: (limit?: number, offset?: number) => GalleryImage[];
   getUnsyncedImages: () => GalleryImage[];
   getSyncStats: () => { total: number; synced: number; pending: number; failed: number; conflicts: number };
   loadFromBackend: () => Promise<void>;
@@ -88,11 +88,11 @@ export const useGalleryStore = create<GalleryState>()(
           id,
           date: new Date(),
         };
-        
+
         set((state) => ({
           executions: [newExecution, ...state.executions],
         }));
-        
+
         return id;
       },
 
@@ -116,7 +116,7 @@ export const useGalleryStore = create<GalleryState>()(
                 : e
             ),
           };
-          
+
           // Queue images for batch sync instead of immediate sync
           newImages.forEach((image) => {
             get().queueImageForSync(image);
@@ -221,7 +221,7 @@ export const useGalleryStore = create<GalleryState>()(
           const imageData = images.map((image) => {
             const params = image.parameters || {};
             const execution = get().executions.find((e) => e.id === image.executionId);
-            
+
             return {
               image_url: image.url,
               image_filename: image.filename,
@@ -247,7 +247,7 @@ export const useGalleryStore = create<GalleryState>()(
           // Try batch sync first, fallback to individual syncs
           try {
             const results = await apiClient.saveGalleryImagesBatch(imageData);
-            
+
             // Process results
             results.forEach((result, index) => {
               const image = images[index];
@@ -288,12 +288,12 @@ export const useGalleryStore = create<GalleryState>()(
             images: exec.images.map((img) =>
               img.id === imageId
                 ? {
-                    ...img,
-                    syncStatus: 'synced' as SyncStatus,
-                    backendId,
-                    lastSyncAttempt: new Date(),
-                    syncError: undefined,
-                  }
+                  ...img,
+                  syncStatus: 'synced' as SyncStatus,
+                  backendId,
+                  lastSyncAttempt: new Date(),
+                  syncError: undefined,
+                }
                 : img
             ),
           })),
@@ -307,11 +307,11 @@ export const useGalleryStore = create<GalleryState>()(
             images: exec.images.map((img) =>
               img.id === imageId
                 ? {
-                    ...img,
-                    syncStatus: 'failed' as SyncStatus,
-                    lastSyncAttempt: new Date(),
-                    syncError: error,
-                  }
+                  ...img,
+                  syncStatus: 'failed' as SyncStatus,
+                  lastSyncAttempt: new Date(),
+                  syncError: error,
+                }
                 : img
             ),
           })),
@@ -352,16 +352,16 @@ export const useGalleryStore = create<GalleryState>()(
         try {
           const backendImages = await apiClient.getGalleryImages();
           const state = get();
-          
+
           // Create a map of backend images by URL for conflict detection
           const backendImageMap = new Map<string, typeof backendImages[0]>();
           backendImages.forEach((img) => {
             backendImageMap.set(img.image_url, img);
           });
-          
+
           // Check for conflicts: local images with same URL but different data
           const conflicts: Array<{ localImage: GalleryImage; backendImage: typeof backendImages[0] }> = [];
-          
+
           state.executions.forEach((exec) => {
             exec.images.forEach((localImage) => {
               const backendImage = backendImageMap.get(localImage.url);
@@ -373,7 +373,7 @@ export const useGalleryStore = create<GalleryState>()(
                   steps: backendImage.steps,
                   cfgScale: backendImage.cfg_scale,
                 };
-                
+
                 // Simple conflict detection: different prompts or parameters
                 if (
                   localParams.prompt !== backendParams.prompt ||
@@ -388,7 +388,7 @@ export const useGalleryStore = create<GalleryState>()(
               }
             });
           });
-          
+
           // Mark conflicts
           conflicts.forEach(({ localImage }) => {
             set((currentState) => ({
@@ -402,23 +402,23 @@ export const useGalleryStore = create<GalleryState>()(
               })),
             }));
           });
-          
+
           // Convert backend images to gallery format
           // Group by creation date to create executions
           const imageMap = new Map<string, GalleryImage[]>();
-          
+
           backendImages.forEach((img) => {
             // Skip if already exists locally
             const existsLocally = state.executions.some((exec) =>
               exec.images.some((localImg) => localImg.url === img.image_url)
             );
             if (existsLocally) return;
-            
+
             const dateKey = new Date(img.created_at).toISOString().split('T')[0];
             if (!imageMap.has(dateKey)) {
               imageMap.set(dateKey, []);
             }
-            
+
             const galleryImage: GalleryImage = {
               id: img.id,
               url: img.image_url,
@@ -443,10 +443,10 @@ export const useGalleryStore = create<GalleryState>()(
                 model: img.model,
               },
             };
-            
+
             imageMap.get(dateKey)!.push(galleryImage);
           });
-          
+
           // Create executions from backend images
           const backendExecutions: GalleryExecution[] = Array.from(imageMap.entries()).map(([dateKey, images]) => ({
             id: `backend-${dateKey}`,
@@ -454,12 +454,12 @@ export const useGalleryStore = create<GalleryState>()(
             images,
             status: 'completed' as const,
           }));
-          
+
           // Merge with existing executions (avoid duplicates)
           set((currentState) => {
             const existingIds = new Set(currentState.executions.map((e) => e.id));
             const newExecutions = backendExecutions.filter((e) => !existingIds.has(e.id));
-            
+
             return {
               executions: [...newExecutions, ...currentState.executions],
             };
@@ -506,11 +506,11 @@ export const useGalleryStore = create<GalleryState>()(
         return get().executions.flatMap((e) => e.images);
       },
 
-      getLatestImages: (limit = 50) => {
+      getLatestImages: (limit = 50, offset = 0) => {
         const allImages = get().getExecutionImages();
         return allImages
           .sort((a, b) => b.executionDate.getTime() - a.executionDate.getTime())
-          .slice(0, limit);
+          .slice(offset, offset + limit);
       },
     }),
     {
@@ -542,12 +542,12 @@ export const useGalleryStore = create<GalleryState>()(
               lastSyncAttempt: img.lastSyncAttempt ? new Date(img.lastSyncAttempt as unknown as string) : undefined,
             })),
           }));
-          
+
           // Initialize sync queue with unsynced images
           const unsyncedImages = state.executions
             .flatMap((exec) => exec.images)
             .filter((img) => !img.syncStatus || img.syncStatus === 'pending' || img.syncStatus === 'failed');
-          
+
           if (unsyncedImages.length > 0) {
             // Queue unsynced images for sync
             setTimeout(() => {

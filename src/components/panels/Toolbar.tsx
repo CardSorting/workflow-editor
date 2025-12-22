@@ -6,7 +6,7 @@ import React, { useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
-import { Play, Loader, Image as ImageIcon, HelpCircle, Home, Layout, Settings2 } from 'lucide-react';
+import { Play, Loader, Image as ImageIcon, HelpCircle, Home, Layout, Settings2, FileText } from 'lucide-react';
 import { useFlowStore } from '../../stores/flowStore';
 import { useGalleryStore } from '../../stores/galleryStore';
 import { apiClient } from '../../services/api';
@@ -15,6 +15,7 @@ import { formatErrorMessage } from '../../utils/errorHandler';
 import { validateWorkflow } from '../../utils/workflowValidation';
 import type { ExecutionResult } from '../../types/comfyui';
 import { extractWorkflowParameters } from '../../utils/imageParameters';
+import { BatchProcessModal } from '../modals/BatchProcessModal';
 
 interface ToolbarProps {
   onShowShortcuts?: () => void;
@@ -29,6 +30,84 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
 
   // Create ref for handleExecute to use in keyboard shortcuts
   const handleExecuteRef = useRef<(() => Promise<void>) | undefined>(undefined);
+
+  const [showBatchModal, setShowBatchModal] = React.useState(false);
+
+  const handleRunBatch = async (batchData: any[]) => {
+    try {
+      if (!Array.isArray(batchData)) {
+        throw new Error('Batch file must be a JSON array of inputs.');
+      }
+
+      toast.info(`Starting batch execution of ${batchData.length} items...`);
+      setIsExecuting(true);
+
+      for (let i = 0; i < batchData.length; i++) {
+        const batchItem = batchData[i];
+
+        // Clone nodes to apply overrides
+        const currentNodes = JSON.parse(JSON.stringify(nodes));
+
+        // Apply overrides
+        // Expecting batchItem to be: { "node_title_or_id": { "input_name": value } }
+        Object.entries(batchItem).forEach(([key, inputs]) => {
+          // Find node by ID or Class Type (Title)
+          let node = currentNodes.find((n: any) => n.id === key);
+          if (!node) {
+            // Try finding by Title/Label if set, or classType
+            node = currentNodes.find((n: any) => n.data.label === key || n.data.classType === key);
+          }
+
+          if (node && typeof inputs === 'object') {
+            node.data.inputs = { ...node.data.inputs, ...inputs };
+          }
+        });
+
+        // Prepare visual workflow
+        const visualWorkflow = {
+          nodes: currentNodes.map((node: any) => ({
+            id: node.id,
+            type: node.type || node.data.classType,
+            position: node.position,
+            data: {
+              classType: node.data.classType,
+              inputs: node.data.inputs || {},
+            },
+          })),
+          edges: edges
+            .filter((edge) => edge.source && edge.target && edge.targetHandle)
+            .map((edge) => ({
+              id: edge.id,
+              source: edge.source as string,
+              target: edge.target as string,
+              sourceHandle: edge.sourceHandle || '',
+              targetHandle: edge.targetHandle || '',
+            })),
+        };
+
+        // Execute
+        try {
+          toast.info(`Executing batch item ${i + 1}/${batchData.length}...`);
+          // We reuse the basic execution flow but we can't easily poll for all in this loop without blocking 
+          // simple wait_for_completion logic
+          await apiClient.executeWorkflow(visualWorkflow, true, true);
+          // We rely on the backend/webhook or simple feedback here. 
+          // Note: The existing handleExecute has complex polling logic. 
+          // For this MVP batch, we just fire and wait for HTTP response.
+        } catch (err) {
+          console.error(`Batch item ${i + 1} failed:`, err);
+          toast.error(`Batch item ${i + 1} failed.`);
+        }
+      }
+
+      toast.success('Batch execution completed!');
+    } catch (error) {
+      console.error('Batch import failed:', error);
+      toast.error('Failed to process batch: ' + (error instanceof Error ? error.message : String(error)));
+    } finally {
+      setIsExecuting(false);
+    }
+  };
 
   const handleExecute = useCallback(async () => {
     try {
@@ -435,6 +514,21 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
             </Button>
           </Tooltip>
 
+          {/* Batch Run Button */}
+          <Tooltip content="Open Batch Execution Modal" side="bottom" delay={300}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowBatchModal(true)}
+              className="gap-1.5 hover:bg-accent/50 hover:scale-105 active:scale-95 transition-all duration-200 focus:ring-2 focus:ring-primary focus:ring-offset-2"
+            >
+              <FileText className="w-4 h-4 transition-transform duration-200 group-hover:scale-110" />
+              <div className="flex flex-col items-start leading-none">
+                <span className="font-medium hidden lg:inline">Batch Import</span>
+              </div>
+            </Button>
+          </Tooltip>
+
           {/* Gallery Button */}
           <Tooltip content="View generated images (Gallery)" side="bottom" delay={300}>
             <Button
@@ -492,6 +586,12 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
           </Tooltip>
         </div>
       </div>
+
+      <BatchProcessModal
+        isOpen={showBatchModal}
+        onClose={() => setShowBatchModal(false)}
+        onRunBatch={handleRunBatch}
+      />
     </div>
   );
 };

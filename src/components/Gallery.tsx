@@ -27,6 +27,8 @@ export const Gallery: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('newest');
   const [layout, setLayout] = useState<ViewLayout>('grid');
+  const [itemsLimit, setItemsLimit] = useState(50);
+  const ITEMS_PER_PAGE = 50;
 
   const images = useMemo(() => {
     let filteredImages: GalleryImage[] = [];
@@ -35,7 +37,9 @@ export const Gallery: React.FC = () => {
       const execution = executions.find((e) => e.id === selectedExecutionId);
       filteredImages = execution?.images || [];
     } else {
-      filteredImages = getLatestImages();
+      // Pass the current limit to getLatestImages to support 'Load More'
+      // We start with 50 and increase by 50
+      filteredImages = getLatestImages(itemsLimit);
     }
 
     // Apply search filter (includes parameter search)
@@ -78,7 +82,7 @@ export const Gallery: React.FC = () => {
     });
 
     return sorted;
-  }, [executions, selectedExecutionId, viewMode, searchQuery, sortBy, getLatestImages]);
+  }, [executions, selectedExecutionId, viewMode, searchQuery, sortBy, getLatestImages, itemsLimit]);
 
   // Store images in ref to avoid dependency issues in useEffect
   const imagesRef = useRef(images);
@@ -131,6 +135,27 @@ export const Gallery: React.FC = () => {
       document.body.removeChild(link);
     }
   }, []);
+
+  const handleDownloadAll = useCallback(async () => {
+    if (images.length === 0) return;
+
+    if (!confirm(`Are you sure you want to download ${images.length} images? This might take a moment.`)) {
+      return;
+    }
+
+    // Process sequentially with delay to avoid browser blocking
+    let count = 0;
+    for (const image of images) {
+      try {
+        await handleDownload(image);
+        count++;
+        // Small delay between downloads
+        await new Promise(resolve => setTimeout(resolve, 500));
+      } catch (e) {
+        console.error("Failed to download image during batch:", image.id, e);
+      }
+    }
+  }, [images, handleDownload]);
 
   // Keyboard navigation handler - use refs to avoid dependency issues
   useEffect(() => {
@@ -266,6 +291,22 @@ export const Gallery: React.FC = () => {
                 </button>
               </>
             )}
+
+            {/* Download All Button */}
+            {images.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleDownloadAll}
+                className="gap-1.5 sm:gap-2 hidden sm:flex"
+                title="Download all visible images"
+              >
+                <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <span className="hidden md:inline text-xs sm:text-sm">Download All</span>
+              </Button>
+            )}
+
+
           </div>
         </div>
 
@@ -564,6 +605,21 @@ export const Gallery: React.FC = () => {
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+
+          {/* Load More Button */}
+          {viewMode === 'all' && !searchQuery && images.length >= itemsLimit && (
+            <div className="p-4 flex justify-center pb-8">
+              <Button
+                variant="outline"
+                size="lg"
+                onClick={() => setItemsLimit(prev => prev + ITEMS_PER_PAGE)}
+                className="gap-2"
+              >
+                <ChevronRight className="w-4 h-4 rotate-90" />
+                Load More Images
+              </Button>
             </div>
           )}
         </main>
