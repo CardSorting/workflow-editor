@@ -123,12 +123,81 @@ class ExecuteWorkflowView(views.APIView):
 class ExecuteBatchWorkflowView(ExecuteWorkflowView):
     permission_classes = [AllowAny]
 
+    permission_classes = [AllowAny]
+
+    def generate_cartesian_product(self, grid_def):
+        """
+        Generates a list of all parameter combinations from a grid definition.
+        grid_def: { "node_id": { "param": [val1, val2] } }
+        returns: [ { "node_id": { "param": val1 } }, ... ]
+        """
+        import itertools
+        
+        # 1. Extract all lists and their paths
+        # path = (node_id, param_name)
+        # value = list of options
+        param_options = []
+        static_values = {} # To hold non-list values to keep in every run
+
+        # Helper to traverse and find lists
+        # We assume structure: { NodeID: { Param: Val } }
+        for node_id, params in grid_def.items():
+            if not isinstance(params, dict):
+                continue
+            
+            if node_id not in static_values:
+                static_values[node_id] = {}
+
+            for param_key, param_val in params.items():
+                if isinstance(param_val, list):
+                    param_options.append({
+                        "path": (node_id, param_key),
+                        "values": param_val
+                    })
+                else:
+                    static_values[node_id][param_key] = param_val
+
+        # 2. Cartesian Product
+        # options_lists = [ [val1, val2], [valA, valB] ]
+        lists_to_product = [p["values"] for p in param_options]
+        all_combinations = list(itertools.product(*lists_to_product))
+        
+        result_batch = []
+        
+        for combo in all_combinations:
+            # Create a run config based on static values
+            # Deepish copy of static structure
+            run_config = {k: v.copy() for k, v in static_values.items()}
+            
+            # Apply dynamic values
+            for i, val in enumerate(combo):
+                node_id, param_key = param_options[i]["path"]
+                if node_id not in run_config:
+                    run_config[node_id] = {}
+                run_config[node_id][param_key] = val
+            
+            result_batch.append(run_config)
+
+        # Handle case where no lists were found (just one run with static values)
+        if not result_batch and static_values:
+            result_batch.append(static_values)
+
+        return result_batch
+
     def post(self, request):
         base_workflow_data = request.data.get('base_workflow')
         batch_data = request.data.get('batch_data')
 
-        if not base_workflow_data or not batch_data or not isinstance(batch_data, list):
-             return Response({"error": "Invalid request. 'base_workflow' and 'batch_data' (list) are required."}, status=status.HTTP_400_BAD_REQUEST)
+        if not base_workflow_data or batch_data is None:
+             return Response({"error": "Invalid request. 'base_workflow' and 'batch_data' are required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Normalize batch_data
+        if isinstance(batch_data, dict):
+            # Grid Mode: Generate permutations
+            print("Received Grid definition. Generating permutations...")
+            batch_data = self.generate_cartesian_product(batch_data)
+        elif not isinstance(batch_data, list):
+             return Response({"error": "batch_data must be a list or a grid definition object."}, status=status.HTTP_400_BAD_REQUEST)
 
         # 1. Convert visual workflow to ComfyUI format ONCE
         # We can optimize by converting the base first, then cloning it for each item.

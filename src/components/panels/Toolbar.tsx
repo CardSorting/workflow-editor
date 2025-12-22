@@ -33,77 +33,13 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
 
   const [showBatchModal, setShowBatchModal] = React.useState(false);
 
-  // Helper to generate Cartesian product of runs from a grid definition
-  const generateCartesianProduct = (gridDef: any): any[] => {
-    // 1. Extract all tunable parameters into a flat list of { keys: [paramPath], values: [possibleValues] }
-    // Example: { "3": { "seed": [1, 2] } } -> [ { keys: ["3", "seed"], values: [1, 2] } ]
-    const params: { path: string[]; values: any[] }[] = [];
-
-    const recurse = (obj: any, currentPath: string[]) => {
-      Object.entries(obj).forEach(([key, value]) => {
-        if (Array.isArray(value)) {
-          params.push({ path: [...currentPath, key], values: value });
-        } else if (typeof value === 'object' && value !== null) {
-          recurse(value, [...currentPath, key]);
-        }
-      });
-    };
-    recurse(gridDef, []);
-
-    // 2. Generate combinations
-    // const results: any[] = []; // Array of individual run configs (each is a deep merge of base)
-
-    // Helper to deeply set value in object using path
-    const setDeep = (obj: any, path: string[], value: any) => {
-      let current = obj;
-      for (let i = 0; i < path.length - 1; i++) {
-        const key = path[i];
-        if (!current[key]) current[key] = {};
-        current = current[key];
-      }
-      current[path[path.length - 1]] = value;
-    };
-
-    // Helper to generate combinations recursively
-    const combinations: any[] = [];
-    const generate = (index: number, currentConfig: any) => {
-      if (index === params.length) {
-        combinations.push(currentConfig);
-        return;
-      }
-
-      const param = params[index];
-      param.values.forEach(val => {
-        // Clone current config
-        const newConfig = JSON.parse(JSON.stringify(currentConfig));
-        setDeep(newConfig, param.path, val);
-        generate(index + 1, newConfig);
-      });
-    };
-
-    // Base object (contains non-array static values from the grid definition)
-    // We strip out the arrays first to get the 'static' base, but easier is just build from scratch 
-    // and assume users put arrays where they want variation. 
-    // For simplicity, we assume gridDef structure mirrors the target structure.
-    generate(0, {});
-
-    return combinations;
-  };
-
   const handleRunBatch = async (batchInput: any) => {
     try {
-      let batchData: any[] = [];
-
-      if (Array.isArray(batchInput)) {
-        batchData = batchInput;
-      } else if (typeof batchInput === 'object' && batchInput !== null) {
-        // Grid Mode: Generate permutations
-        batchData = generateCartesianProduct(batchInput);
-      } else {
+      if (!batchInput || (typeof batchInput !== 'object')) {
         throw new Error('Invalid batch data format.');
       }
 
-      toast.info(`Starting batch execution of ${batchData.length} items...`);
+      toast.info(`Starting batch execution...`);
       setIsExecuting(true);
 
       // Prepare base visual workflow
@@ -128,7 +64,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
           })),
       };
 
-      const result = await apiClient.executeBatchWorkflow(visualWorkflow, batchData);
+      const result = await apiClient.executeBatchWorkflow(visualWorkflow, batchInput);
       toast.success(result.message);
 
       // Note: We are not polling for batch results here as it's a "fire and forget" 
