@@ -4,7 +4,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Sparkles, Grid, List, ChevronLeft, ChevronRight, Heart, Image as ImageIcon, Loader, Zap, LayoutTemplate } from 'lucide-react';
+import { Search, Sparkles, Grid, List, ChevronLeft, ChevronRight, Heart, Image as ImageIcon, Loader, Zap } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { apiClient } from '../services/api';
 
@@ -222,30 +222,16 @@ export const ModelSelector: React.FC = () => {
   const handleSelectModel = async (checkpoint: string) => {
     recordUsage(checkpoint);
     setUsage(getUsage());
-    // Store selected model in sessionStorage
-    sessionStorage.setItem('selectedCheckpoint', checkpoint);
-
-    // Pre-load templates in the background for smoother transition
-    // Start loading templates immediately (fire and forget)
-    apiClient.listPresets({ sort: 'usage' }).catch(() => {
-      // Silently fail - templates will load normally on the next page
-    });
-
-    // Add a small delay for visual feedback before navigation
-    setTimeout(() => {
-      navigate('/templates');
-    }, 150);
-  };
-
-  const handleQuickStart = async (checkpoint: string) => {
-    recordUsage(checkpoint);
-    setUsage(getUsage());
     sessionStorage.setItem('selectedCheckpoint', checkpoint);
 
     // Navigate directly to editor with simple preset
     setTimeout(() => {
-      navigate(`/editor?preset=simple&checkpoint=${encodeURIComponent(checkpoint)}`);
+      navigate(`/editor?preset=simple&checkpoint=${encodeURIComponent(checkpoint)}&mode=form`);
     }, 150);
+  };
+
+  const handleQuickStart = async (checkpoint: string) => {
+    handleSelectModel(checkpoint);
   };
 
   const handlePageChange = (page: number) => {
@@ -632,18 +618,7 @@ export const ModelSelector: React.FC = () => {
                             <span className="relative z-10">Quick Start</span>
                           </motion.button>
 
-                          <motion.button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleSelectModel(checkpoint);
-                            }}
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ scale: 0.98 }}
-                            className="py-3 px-4 bg-secondary/80 hover:bg-secondary text-secondary-foreground rounded-xl font-semibold transition-all duration-200 text-sm flex items-center justify-center shadow-md hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-secondary focus:ring-offset-2 border border-border/50"
-                            title="Browse Templates"
-                          >
-                            <LayoutTemplate size={20} />
-                          </motion.button>
+
                         </div>
                       </div>
                     </div>
@@ -797,19 +772,7 @@ export const ModelSelector: React.FC = () => {
                               <span className="relative z-10">Quick Start</span>
                             </motion.button>
 
-                            <motion.button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleSelectModel(checkpoint);
-                              }}
-                              whileHover={{ scale: 1.02 }}
-                              whileTap={{ scale: 0.98 }}
-                              className="px-4 py-3 bg-secondary/80 hover:bg-secondary text-secondary-foreground rounded-xl font-semibold transition-all duration-200 text-sm flex items-center justify-center shadow-md hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-secondary focus:ring-offset-2 border border-border/50"
-                              title="Browse Templates"
-                            >
-                              <LayoutTemplate size={20} />
-                              <span className="ml-2 sm:hidden">Templates</span>
-                            </motion.button>
+
                           </div>
                         </div>
                       </div>

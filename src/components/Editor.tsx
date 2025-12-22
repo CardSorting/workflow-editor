@@ -64,6 +64,7 @@ const EditorContent: React.FC = () => {
     clearWorkflow,
     loadWorkflow,
     viewMode,
+    setViewMode,
   } = useFlowStore();
 
   const [showShortcutsHelp, setShowShortcutsHelp] = React.useState(false);
@@ -71,6 +72,16 @@ const EditorContent: React.FC = () => {
   const reactFlowInstance = useRef<ReactFlowInstance<ComfyNodeType, ReactFlowEdge> | null>(null);
   const previousNodeCount = useRef<number>(0);
   const lastPresetIdRef = useRef<string | null>(null);
+
+  // Handle view mode from URL
+  useEffect(() => {
+    const mode = searchParams.get('mode');
+    if (mode === 'form') {
+      setViewMode('form');
+    } else if (mode === 'editor') {
+      setViewMode('editor');
+    }
+  }, [searchParams, setViewMode]);
 
   // Fit view when workflow is loaded (e.g., after loading a preset)
   // This triggers when nodes are added in bulk (preset load), not on individual node additions
