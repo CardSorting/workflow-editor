@@ -244,17 +244,39 @@ export const FormView: React.FC = () => {
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             {/* Layout & Dimensions */}
                             <div className="flex flex-col gap-4 p-6 rounded-2xl bg-card border border-border shadow-sm">
-                                <div className="flex items-center justify-between mb-2">
-                                    <h3 className="text-sm font-bold flex items-center gap-2">
-                                        <Layout className="w-4 h-4 text-primary" />
-                                        Dimensions
-                                    </h3>
-                                    <div className="flex gap-1.5">
-                                        <button onClick={() => setAspectRatio(1024, 1024)} className="p-1.5 rounded-md hover:bg-accent/50 text-muted-foreground" title="Square (1:1)"><Monitor className="w-4 h-4" /></button>
-                                        <button onClick={() => setAspectRatio(832, 1216)} className="p-1.5 rounded-md hover:bg-accent/50 text-muted-foreground" title="Portrait (2:3)"><Smartphone className="w-4 h-4" /></button>
-                                        <button onClick={() => setAspectRatio(1216, 832)} className="p-1.5 rounded-md hover:bg-accent/50 text-muted-foreground" title="Landscape (3:2)"><Monitor className="w-4 h-4 rotate-90" /></button>
+                                <h3 className="text-sm font-bold flex items-center gap-2">
+                                    <Monitor className="w-4 h-4 text-primary" />
+                                    Dimensions
+                                </h3>
+
+                                {formNodes.sizeNode && (
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
+                                        {[
+                                            { label: 'Square', w: 1024, h: 1024, icon: Monitor }, // 1:1
+                                            { label: 'Portrait', w: 832, h: 1216, icon: Smartphone }, // ~2:3
+                                            { label: 'Landscape', w: 1216, h: 832, icon: Monitor, iconClass: 'rotate-90' }, // ~3:2
+                                            { label: 'Wide', w: 1344, h: 768, icon: Layout }, // 16:9
+                                        ].map((ratio) => {
+                                            const currentW = formNodes.sizeNode?.data.inputs?.width;
+                                            const currentH = formNodes.sizeNode?.data.inputs?.height;
+                                            const isActive = currentW === ratio.w && currentH === ratio.h;
+
+                                            return (
+                                                <button
+                                                    key={ratio.label}
+                                                    onClick={() => setAspectRatio(ratio.w, ratio.h)}
+                                                    className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border transition-all duration-200 ${isActive
+                                                        ? 'bg-primary/10 border-primary text-primary shadow-sm'
+                                                        : 'bg-accent/5 border-border/50 text-muted-foreground hover:bg-accent/20 hover:border-border'
+                                                        }`}
+                                                >
+                                                    <ratio.icon className={`w-4 h-4 ${ratio.iconClass || ''}`} />
+                                                    <span className="text-[10px] font-bold uppercase tracking-wider">{ratio.label}</span>
+                                                </button>
+                                            );
+                                        })}
                                     </div>
-                                </div>
+                                )}
 
                                 {formNodes.sizeNode && (
                                     <div className="grid grid-cols-2 gap-4">
@@ -503,7 +525,7 @@ export const FormView: React.FC = () => {
                     </div>
                 </div>
             </div>
-        </div>
+        </div >
     );
 };
 
