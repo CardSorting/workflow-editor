@@ -33,10 +33,74 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
 
   const [showBatchModal, setShowBatchModal] = React.useState(false);
 
-  const handleRunBatch = async (batchData: any[]) => {
+  // Helper to generate Cartesian product of runs from a grid definition
+  const generateCartesianProduct = (gridDef: any): any[] => {
+    // 1. Extract all tunable parameters into a flat list of { keys: [paramPath], values: [possibleValues] }
+    // Example: { "3": { "seed": [1, 2] } } -> [ { keys: ["3", "seed"], values: [1, 2] } ]
+    const params: { path: string[]; values: any[] }[] = [];
+
+    const recurse = (obj: any, currentPath: string[]) => {
+      Object.entries(obj).forEach(([key, value]) => {
+        if (Array.isArray(value)) {
+          params.push({ path: [...currentPath, key], values: value });
+        } else if (typeof value === 'object' && value !== null) {
+          recurse(value, [...currentPath, key]);
+        }
+      });
+    };
+    recurse(gridDef, []);
+
+    // 2. Generate combinations
+    // const results: any[] = []; // Array of individual run configs (each is a deep merge of base)
+
+    // Helper to deeply set value in object using path
+    const setDeep = (obj: any, path: string[], value: any) => {
+      let current = obj;
+      for (let i = 0; i < path.length - 1; i++) {
+        const key = path[i];
+        if (!current[key]) current[key] = {};
+        current = current[key];
+      }
+      current[path[path.length - 1]] = value;
+    };
+
+    // Helper to generate combinations recursively
+    const combinations: any[] = [];
+    const generate = (index: number, currentConfig: any) => {
+      if (index === params.length) {
+        combinations.push(currentConfig);
+        return;
+      }
+
+      const param = params[index];
+      param.values.forEach(val => {
+        // Clone current config
+        const newConfig = JSON.parse(JSON.stringify(currentConfig));
+        setDeep(newConfig, param.path, val);
+        generate(index + 1, newConfig);
+      });
+    };
+
+    // Base object (contains non-array static values from the grid definition)
+    // We strip out the arrays first to get the 'static' base, but easier is just build from scratch 
+    // and assume users put arrays where they want variation. 
+    // For simplicity, we assume gridDef structure mirrors the target structure.
+    generate(0, {});
+
+    return combinations;
+  };
+
+  const handleRunBatch = async (batchInput: any) => {
     try {
-      if (!Array.isArray(batchData)) {
-        throw new Error('Batch file must be a JSON array of inputs.');
+      let batchData: any[] = [];
+
+      if (Array.isArray(batchInput)) {
+        batchData = batchInput;
+      } else if (typeof batchInput === 'object' && batchInput !== null) {
+        // Grid Mode: Generate permutations
+        batchData = generateCartesianProduct(batchInput);
+      } else {
+        throw new Error('Invalid batch data format.');
       }
 
       toast.info(`Starting batch execution of ${batchData.length} items...`);
@@ -58,8 +122,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
             node = currentNodes.find((n: any) => n.data.label === key || n.data.classType === key);
           }
 
+          if (!node) {
+            console.warn(`Batch processing: Node '${key}' not found.`);
+            // We continue, maybe the user knows what they are doing (unused param)
+            return;
+          }
+
           if (node && typeof inputs === 'object') {
-            node.data.inputs = { ...node.data.inputs, ...inputs };
+            // Deep merge inputs 
+            node.data.inputs = { ...node.data.inputs, ...(inputs as any) };
           }
         });
 
@@ -91,9 +162,6 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
           // We reuse the basic execution flow but we can't easily poll for all in this loop without blocking 
           // simple wait_for_completion logic
           await apiClient.executeWorkflow(visualWorkflow, true, true);
-          // We rely on the backend/webhook or simple feedback here. 
-          // Note: The existing handleExecute has complex polling logic. 
-          // For this MVP batch, we just fire and wait for HTTP response.
         } catch (err) {
           console.error(`Batch item ${i + 1} failed:`, err);
           toast.error(`Batch item ${i + 1} failed.`);
@@ -591,6 +659,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
         isOpen={showBatchModal}
         onClose={() => setShowBatchModal(false)}
         onRunBatch={handleRunBatch}
+        nodes={nodes}
       />
     </div>
   );
