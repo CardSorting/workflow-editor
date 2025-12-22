@@ -31,6 +31,8 @@ import { CheckpointSelectorModal } from './ui/CheckpointSelectorModal';
 import { CheckpointModalProvider, useCheckpointModal } from '../contexts/CheckpointModalContext';
 import { apiClient } from '../services/api';
 import { ensureVisualWorkflow } from '../utils/workflowUtils';
+import { FormView } from './FormView';
+import { PropertiesPanel } from './panels/PropertiesPanel';
 import type { ComfyNodeData } from '../types/comfyui';
 import type { VisualWorkflow } from '../types/comfyui';
 
@@ -56,6 +58,7 @@ const EditorContent: React.FC = () => {
     setSelectedNode,
     clearWorkflow,
     loadWorkflow,
+    viewMode,
   } = useFlowStore();
 
   const [showShortcutsHelp, setShowShortcutsHelp] = React.useState(false);
@@ -280,68 +283,74 @@ const EditorContent: React.FC = () => {
       <Toolbar onShowShortcuts={() => setShowShortcutsHelp(true)} />
 
       <div className="flex-1 flex overflow-hidden">
-        {/* Center - React Flow Canvas */}
-        <div className="flex-1 relative">
-          <ReactFlow
-            nodes={nodes}
-            edges={edges}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            onConnect={onConnect}
-            onNodeClick={onNodeClick}
-            onPaneClick={onPaneClick}
-            onInit={onInit}
-            nodeTypes={nodeTypes}
-            edgeTypes={edgeTypes}
-            fitView
-            fitViewOptions={{
-              padding: 0.2,
-              maxZoom: 1.5,
-              minZoom: 0.3,
-            }}
-            snapToGrid
-            snapGrid={[15, 15]}
-            defaultEdgeOptions={{
-              type: 'smoothstep', // Use smoothstep routing to avoid node content
-              animated: false,
-              style: {
-                strokeWidth: 2,
-                zIndex: 1, // Ensure edges render behind nodes
-                strokeLinecap: 'round',
-                strokeLinejoin: 'round',
-              },
-              markerEnd: {
-                type: 'arrowclosed' as const,
-              },
-            }}
-            connectionLineStyle={{
-              stroke: 'hsl(var(--primary))',
-              strokeWidth: 2,
-              zIndex: 1,
-            }}
-          >
-            <Background
-              variant={BackgroundVariant.Dots}
-              gap={15}
-              size={1}
-              color="hsl(var(--muted-foreground))"
-            />
-            <Controls />
-            <MiniMap
-              nodeColor={(node) => {
-                const data = node.data as ComfyNodeData;
-                const classType = data.classType;
-                if (classType.includes('Loader')) return '#3b82f6';
-                if (classType.includes('Sampler')) return '#a855f7';
-                if (classType.includes('CLIP')) return '#22c55e';
-                if (classType.includes('VAE')) return '#f97316';
-                return '#6b7280';
-              }}
-              maskColor="rgba(0, 0, 0, 0.1)"
-            />
-          </ReactFlow>
-        </div>
-
+        {viewMode === 'form' ? (
+          <FormView />
+        ) : (
+          <>
+            {/* Center - React Flow Canvas */}
+            <div className="flex-1 relative">
+              <ReactFlow
+                nodes={nodes}
+                edges={edges}
+                onNodesChange={onNodesChange}
+                onEdgesChange={onEdgesChange}
+                onConnect={onConnect}
+                onNodeClick={onNodeClick}
+                onPaneClick={onPaneClick}
+                onInit={onInit}
+                nodeTypes={nodeTypes}
+                edgeTypes={edgeTypes}
+                fitView
+                fitViewOptions={{
+                  padding: 0.2,
+                  maxZoom: 1.5,
+                  minZoom: 0.3,
+                }}
+                snapToGrid
+                snapGrid={[15, 15]}
+                defaultEdgeOptions={{
+                  type: 'smoothstep', // Use smoothstep routing to avoid node content
+                  animated: false,
+                  style: {
+                    strokeWidth: 2,
+                    zIndex: 1, // Ensure edges render behind nodes
+                    strokeLinecap: 'round',
+                    strokeLinejoin: 'round',
+                  },
+                  markerEnd: {
+                    type: 'arrowclosed' as const,
+                  },
+                }}
+                connectionLineStyle={{
+                  stroke: 'hsl(var(--primary))',
+                  strokeWidth: 2,
+                  zIndex: 1,
+                }}
+              >
+                <Background
+                  variant={BackgroundVariant.Dots}
+                  gap={15}
+                  size={1}
+                  color="hsl(var(--muted-foreground))"
+                />
+                <Controls />
+                <MiniMap
+                  nodeColor={(node) => {
+                    const data = node.data as ComfyNodeData;
+                    const classType = data.classType;
+                    if (classType.includes('Loader')) return '#3b82f6';
+                    if (classType.includes('Sampler')) return '#a855f7';
+                    if (classType.includes('CLIP')) return '#22c55e';
+                    if (classType.includes('VAE')) return '#f97316';
+                    return '#6b7280';
+                  }}
+                  maskColor="rgba(0, 0, 0, 0.1)"
+                />
+              </ReactFlow>
+            </div>
+            <PropertiesPanel />
+          </>
+        )}
       </div>
 
       {/* Keyboard Shortcuts Help */}

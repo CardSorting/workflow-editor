@@ -6,7 +6,7 @@ import React, { useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '../ui/Button';
 import { Tooltip } from '../ui/Tooltip';
-import { Play, Loader, Image as ImageIcon, HelpCircle, Home } from 'lucide-react';
+import { Play, Loader, Image as ImageIcon, HelpCircle, Home, Layout, Settings2 } from 'lucide-react';
 import { useFlowStore } from '../../stores/flowStore';
 import { useGalleryStore } from '../../stores/galleryStore';
 import { apiClient } from '../../services/api';
@@ -21,7 +21,7 @@ interface ToolbarProps {
 }
 
 export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
-  const { nodes, edges, isExecuting, setIsExecuting, updateNodeData } = useFlowStore();
+  const { nodes, edges, isExecuting, setIsExecuting, updateNodeData, viewMode, setViewMode } = useFlowStore();
   const { addExecution, addImagesToExecution } = useGalleryStore();
   const { toast } = useToastStore();
   const navigate = useNavigate();
@@ -381,6 +381,30 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
           <h1 className="text-xl font-bold tracking-tight text-foreground select-none">
             DreamFlow
           </h1>
+        </div>
+
+        {/* Center - Mode Switcher */}
+        <div className="absolute left-1/2 -translate-x-1/2 flex items-center bg-muted/50 p-1 rounded-xl border border-border/50 shadow-inner">
+          <button
+            onClick={() => setViewMode('editor')}
+            className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-sm font-semibold transition-all duration-200 ${viewMode === 'editor'
+                ? 'bg-card text-foreground shadow-sm ring-1 ring-border/50'
+                : 'text-muted-foreground hover:text-foreground hover:bg-card/30'
+              }`}
+          >
+            <Settings2 className={`w-4 h-4 ${viewMode === 'editor' ? 'text-primary' : ''}`} />
+            Editor
+          </button>
+          <button
+            onClick={() => setViewMode('form')}
+            className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-sm font-semibold transition-all duration-200 ${viewMode === 'form'
+                ? 'bg-card text-foreground shadow-sm ring-1 ring-border/50'
+                : 'text-muted-foreground hover:text-foreground hover:bg-card/30'
+              }`}
+          >
+            <Layout className={`w-4 h-4 ${viewMode === 'form' ? 'text-primary' : ''}`} />
+            Generator
+          </button>
         </div>
         {/* Keyboard Shortcuts Help Button */}
         {onShowShortcuts && (

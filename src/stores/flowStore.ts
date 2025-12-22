@@ -15,21 +15,23 @@ interface FlowState {
   nodeTypes: NodeTypeDefinitions;
   selectedNode: ComfyNode | null;
   isExecuting: boolean;
-  
+  viewMode: 'editor' | 'form';
+
   // Actions
   setNodes: (nodes: ComfyNode[]) => void;
   setEdges: (edges: Edge[]) => void;
   setNodeTypes: (nodeTypes: NodeTypeDefinitions) => void;
   setSelectedNode: (node: ComfyNode | null) => void;
   setIsExecuting: (isExecuting: boolean) => void;
-  
+
   onNodesChange: OnNodesChange;
   onEdgesChange: OnEdgesChange;
-  
+
   addNode: (type: string, position: { x: number; y: number }) => void;
   updateNodeData: (nodeId: string, data: Partial<ComfyNodeData>) => void;
   clearWorkflow: () => void;
   loadWorkflow: (workflow: VisualWorkflow) => void;
+  setViewMode: (mode: 'editor' | 'form') => void;
 }
 
 export const useFlowStore = create<FlowState>((set, get) => ({
@@ -44,6 +46,9 @@ export const useFlowStore = create<FlowState>((set, get) => ({
   setNodeTypes: (nodeTypes) => set({ nodeTypes }),
   setSelectedNode: (selectedNode) => set({ selectedNode }),
   setIsExecuting: (isExecuting) => set({ isExecuting }),
+  viewMode: 'editor',
+
+  setViewMode: (viewMode) => set({ viewMode }),
 
   onNodesChange: (changes) => {
     set({
@@ -60,7 +65,7 @@ export const useFlowStore = create<FlowState>((set, get) => ({
   addNode: (type, position) => {
     const nodeTypes = get().nodeTypes;
     const nodeInfo = nodeTypes[type];
-    
+
     if (!nodeInfo) {
       console.error(`Node type ${type} not found`);
       return;
@@ -111,7 +116,7 @@ export const useFlowStore = create<FlowState>((set, get) => ({
     const workflowEdges = Array.isArray(workflow.edges) ? workflow.edges : [];
 
     const nodeTypes = get().nodeTypes;
-    
+
     // Convert visual workflow nodes to React Flow nodes
     let nodes: ComfyNode[] = workflow.nodes.map((vNode) => {
       if (!vNode || !vNode.data || !vNode.data.classType) {
@@ -158,7 +163,7 @@ export const useFlowStore = create<FlowState>((set, get) => ({
     const LEFT_MARGIN = 120; // Left margin for better visual balance
     const RIGHT_MARGIN = 120; // Right margin for better visual balance
     const AVAILABLE_WIDTH = CANVAS_WIDTH - LEFT_MARGIN - RIGHT_MARGIN; // Available width for nodes
-    
+
     // Check if nodes are overlapping (all at same position or very close)
     const hasOverlappingNodes = nodes.some((node, i) => {
       return nodes.some((otherNode, j) => {
@@ -173,31 +178,31 @@ export const useFlowStore = create<FlowState>((set, get) => ({
     if (hasOverlappingNodes || nodes.every(n => n.position.x === 0 && n.position.y === 0)) {
       // Build dependency graph
       const incomingEdges = new Map<string, string[]>(); // target -> [sources]
-      
+
       nodes.forEach(node => {
         incomingEdges.set(node.id, []);
       });
-      
+
       edges.forEach(edge => {
         const sources = incomingEdges.get(edge.target) || [];
         sources.push(edge.source);
         incomingEdges.set(edge.target, sources);
       });
-      
+
       // Topological sort to order nodes from left to right based on dependencies
       const sortedNodeIds: string[] = [];
       const processed = new Set<string>();
       const processing = new Set<string>(); // For cycle detection
-      
+
       const visitNode = (nodeId: string) => {
         if (processed.has(nodeId)) return;
         if (processing.has(nodeId)) {
           // Cycle detected, add node anyway (will be positioned after its dependencies)
           return;
         }
-        
+
         processing.add(nodeId);
-        
+
         // Visit all dependencies first
         const dependencies = incomingEdges.get(nodeId) || [];
         dependencies.forEach(depId => {
@@ -205,44 +210,44 @@ export const useFlowStore = create<FlowState>((set, get) => ({
             visitNode(depId);
           }
         });
-        
+
         processing.delete(nodeId);
         if (!processed.has(nodeId)) {
           sortedNodeIds.push(nodeId);
           processed.add(nodeId);
-          }
+        }
       };
-      
+
       // Visit all nodes
       nodes.forEach(node => {
         visitNode(node.id);
       });
-      
+
       // Add any remaining nodes (shouldn't happen, but safety check)
-          nodes.forEach(node => {
-            if (!processed.has(node.id)) {
+      nodes.forEach(node => {
+        if (!processed.has(node.id)) {
           sortedNodeIds.push(node.id);
         }
       });
-      
+
       // Position nodes horizontally from left to right
       const nodeCount = sortedNodeIds.length;
       const nodePositions = new Map<string, { x: number; y: number }>();
-      
+
       if (nodeCount > 0) {
         // Calculate spacing
         const maxSpacing = HORIZONTAL_SPACING * 2; // Allow up to 2x spacing for very sparse layouts
         const minSpacing = HORIZONTAL_SPACING * 0.8; // Minimum spacing to prevent crowding
-        const spacing = nodeCount > 1 
+        const spacing = nodeCount > 1
           ? Math.min(maxSpacing, Math.max(minSpacing, (AVAILABLE_WIDTH - (nodeCount * NODE_WIDTH)) / (nodeCount - 1)))
           : 0;
-        
+
         // Calculate total width
         const totalWidth = (nodeCount * NODE_WIDTH) + ((nodeCount - 1) * spacing);
-        
+
         // Center horizontally
         const startX = LEFT_MARGIN + Math.max(0, (AVAILABLE_WIDTH - totalWidth) / 2);
-        
+
         // Position all nodes in a single horizontal row
         sortedNodeIds.forEach((nodeId, index) => {
           nodePositions.set(nodeId, {
@@ -251,7 +256,7 @@ export const useFlowStore = create<FlowState>((set, get) => ({
           });
         });
       }
-      
+
       // Apply positions to nodes
       nodes = nodes.map(node => {
         const position = nodePositions.get(node.id) || { x: LEFT_MARGIN, y: START_Y };

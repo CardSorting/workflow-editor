@@ -1,0 +1,524 @@
+/**
+ * Simplified form view for text-to-image generation
+ */
+
+import React, { useMemo, useState } from 'react';
+import { useFlowStore } from '../stores/flowStore';
+import { useGalleryStore } from '../stores/galleryStore';
+import { FormField } from './ui/FormField';
+import { Textarea } from './ui/Textarea';
+import { NumericInput } from './ui/NumericInput';
+import { Button } from './ui/Button';
+import { Select } from './ui/Select';
+import {
+    Sparkles,
+    Play,
+    Loader,
+    Image as ImageIcon,
+    ChevronDown,
+    ChevronUp,
+    RefreshCw,
+    Monitor,
+    Smartphone,
+    Layout,
+    Zap,
+    Settings2,
+    AlertCircle,
+    Clock,
+    Trash2
+} from 'lucide-react';
+import { useCheckpointModal } from '../contexts/CheckpointModalContext';
+
+export const FormView: React.FC = () => {
+    const { nodes, updateNodeData, isExecuting } = useFlowStore();
+    const { executions, clearGallery } = useGalleryStore();
+    const { openModal } = useCheckpointModal();
+    const [showAdvanced, setShowAdvanced] = useState(false);
+
+    // Find the most relevant nodes for the form
+    const formNodes = useMemo(() => {
+        // Find prompt nodes - we assume the first one is positive and second is negative if there are two
+        const promptNodes = nodes.filter(n => n.data.classType === 'CLIPTextEncode' && n.data.inputs?.text !== undefined);
+        const positivePromptNode = promptNodes[0];
+        const negativePromptNode = promptNodes.length > 1 ? promptNodes[1] : null;
+
+        const samplerNode = nodes.find(n => n.data.classType === 'KSampler');
+
+        // Handle different latent node types (EmptyLatentImage vs EmptySD3LatentImage etc)
+        const sizeNode = nodes.find(n =>
+            n.data.classType === 'EmptyLatentImage' ||
+            n.data.classType === 'EmptySD3LatentImage' ||
+            n.data.classType === 'EmptyLatentImagePresets'
+        );
+
+        const checkpointNode = nodes.find(n =>
+            n.data.classType === 'CheckpointLoaderSimple' ||
+            n.data.classType === 'CheckpointLoader'
+        );
+
+        const unetNode = nodes.find(n => n.data.classType === 'UNETLoader');
+
+        return { positivePromptNode, negativePromptNode, samplerNode, sizeNode, checkpointNode, unetNode };
+    }, [nodes]);
+
+    // Get the last generated images
+    const lastExecution = executions.length > 0 ? executions[executions.length - 1] : null;
+    const lastImages = lastExecution?.images || [];
+
+    // Get previous executions for history
+    const history = executions.slice(-5).reverse();
+
+    const handleInputChange = (nodeId: string, key: string, value: any) => {
+        const node = nodes.find(n => n.id === nodeId);
+        if (node) {
+            updateNodeData(nodeId, {
+                inputs: {
+                    ...node.data.inputs,
+                    [key]: value,
+                },
+            });
+        }
+    };
+
+    const handleModelClick = () => {
+        const node = formNodes.checkpointNode || formNodes.unetNode;
+        if (node) {
+            const currentVal = node.data.inputs?.ckpt_name || node.data.inputs?.unet_name || '';
+            openModal((val) => {
+                handleInputChange(node.id, node.data.inputs?.ckpt_name !== undefined ? 'ckpt_name' : 'unet_name', val);
+            }, String(currentVal));
+        }
+    };
+
+    const setAspectRatio = (width: number, height: number) => {
+        if (formNodes.sizeNode) {
+            handleInputChange(formNodes.sizeNode.id, 'width', width);
+            handleInputChange(formNodes.sizeNode.id, 'height', height);
+        }
+    };
+
+    const resetToDefaults = () => {
+        // In a real app we might want to reload the current preset
+        // For now, we'll just show a toast or clear
+        if (confirm('Are you sure you want to reset all parameters?')) {
+            // Trigger a reload of the current preset would be ideal here
+            window.location.reload();
+        }
+    };
+
+    if (nodes.length === 0) {
+        return (
+            <div className="flex-1 flex flex-col items-center justify-center p-12 text-center bg-background/50 backdrop-blur-sm">
+                <div className="w-20 h-20 rounded-2xl bg-muted flex items-center justify-center mb-6">
+                    <ImageIcon className="w-10 h-10 text-muted-foreground/50" />
+                </div>
+                <h2 className="text-2xl font-bold mb-2">No workflow loaded</h2>
+                <p className="text-muted-foreground max-w-md mx-auto">
+                    Please select a workflow template from the Marketplace or go to the Editor to build one first.
+                </p>
+            </div>
+        );
+    }
+
+    return (
+        <div className="flex-1 overflow-y-auto bg-background/30 backdrop-blur-sm p-4 lg:p-8">
+            <div className="max-w-[1400px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10">
+                {/* Left Column - Form Controls (7/12) */}
+                <div className="lg:col-span-7 space-y-8 animate-in fade-in slide-in-from-left duration-700">
+                    <header className="space-y-3">
+                        <div className="flex items-center gap-2.5">
+                            <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-primary/10 text-primary">
+                                <Sparkles className="w-4 h-4 fill-current" />
+                            </span>
+                            <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-primary/80">Premium Al Generation</h2>
+                        </div>
+                        <h1 className="text-4xl lg:text-5xl font-black tracking-tight text-foreground leading-[1.1]">
+                            Manifest your <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-purple-500 to-indigo-600">imagination</span>
+                        </h1>
+                    </header>
+
+                    <div className="space-y-6">
+                        {/* Model & Reset Section */}
+                        <div className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-card border border-border shadow-sm">
+                            <button
+                                onClick={handleModelClick}
+                                className="flex-1 flex items-center gap-3 px-4 py-2 rounded-xl bg-accent/30 hover:bg-accent/50 transition-all text-left group border border-border/50"
+                            >
+                                <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary group-hover:scale-110 transition-transform">
+                                    <Zap className="w-5 h-5 fill-current" />
+                                </div>
+                                <div className="min-w-0">
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Active Model</p>
+                                    <p className="text-sm font-semibold truncate text-foreground">
+                                        {formNodes.checkpointNode?.data.inputs?.ckpt_name || formNodes.unetNode?.data.inputs?.unet_name || 'Select Model...'}
+                                    </p>
+                                </div>
+                            </button>
+
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={resetToDefaults}
+                                className="w-12 h-12 rounded-xl text-muted-foreground hover:text-red-500 hover:bg-red-50 transition-colors"
+                            >
+                                <RefreshCw className="w-5 h-5" />
+                            </Button>
+                        </div>
+
+                        {/* Prompt Section */}
+                        <div className="space-y-4">
+                            {formNodes.positivePromptNode && (
+                                <div className="p-1 rounded-[2rem] bg-gradient-to-br from-primary/20 via-border to-transparent shadow-sm">
+                                    <div className="p-6 rounded-[1.9rem] bg-card border border-border/20 backdrop-blur-xl">
+                                        <FormField
+                                            label="What's on your mind?"
+                                            name="positive_prompt"
+                                            helpText="Be descriptive. Mention artist styles, lighting, and composition."
+                                        >
+                                            <Textarea
+                                                value={formNodes.positivePromptNode.data.inputs?.text || ''}
+                                                onChange={(e) => handleInputChange(formNodes.positivePromptNode!.id, 'text', e.target.value)}
+                                                placeholder="A surreal landscape with floating islands, digital art style, vibrant colors..."
+                                                className="min-h-[140px] bg-accent/5 border-none ring-0 focus:ring-0 text-lg leading-relaxed resize-none p-0 placeholder:text-muted-foreground/40"
+                                            />
+                                        </FormField>
+                                    </div>
+                                </div>
+                            )}
+
+                            {formNodes.negativePromptNode && (
+                                <div className="p-6 rounded-2xl bg-card border border-border shadow-sm transition-all hover:border-primary/20">
+                                    <FormField
+                                        label="Negative Prompt (Exclude)"
+                                        name="negative_prompt"
+                                        helpText="What should NOT be in the image?"
+                                    >
+                                        <Textarea
+                                            value={formNodes.negativePromptNode.data.inputs?.text || ''}
+                                            onChange={(e) => handleInputChange(formNodes.negativePromptNode!.id, 'text', e.target.value)}
+                                            placeholder="blurry, low quality, distorted, watermark..."
+                                            className="min-h-[80px] bg-transparent border-none ring-0 focus:ring-0 text-sm resize-none p-0"
+                                        />
+                                    </FormField>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Settings Grid */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {/* Layout & Dimensions */}
+                            <div className="flex flex-col gap-4 p-6 rounded-2xl bg-card border border-border shadow-sm">
+                                <div className="flex items-center justify-between mb-2">
+                                    <h3 className="text-sm font-bold flex items-center gap-2">
+                                        <Layout className="w-4 h-4 text-primary" />
+                                        Dimensions
+                                    </h3>
+                                    <div className="flex gap-1.5">
+                                        <button onClick={() => setAspectRatio(1024, 1024)} className="p-1.5 rounded-md hover:bg-accent/50 text-muted-foreground" title="Square (1:1)"><Monitor className="w-4 h-4" /></button>
+                                        <button onClick={() => setAspectRatio(832, 1216)} className="p-1.5 rounded-md hover:bg-accent/50 text-muted-foreground" title="Portrait (2:3)"><Smartphone className="w-4 h-4" /></button>
+                                        <button onClick={() => setAspectRatio(1216, 832)} className="p-1.5 rounded-md hover:bg-accent/50 text-muted-foreground" title="Landscape (3:2)"><Monitor className="w-4 h-4 rotate-90" /></button>
+                                    </div>
+                                </div>
+
+                                {formNodes.sizeNode && (
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <FormField label="Width" name="width">
+                                            <NumericInput
+                                                value={formNodes.sizeNode.data.inputs?.width || 512}
+                                                onChange={(val) => handleInputChange(formNodes.sizeNode!.id, 'width', val)}
+                                                min={64} max={2048} step={8}
+                                                className="bg-accent/20 border-none ring-1 ring-border/50"
+                                            />
+                                        </FormField>
+                                        <FormField label="Height" name="height">
+                                            <NumericInput
+                                                value={formNodes.sizeNode.data.inputs?.height || 512}
+                                                onChange={(val) => handleInputChange(formNodes.sizeNode!.id, 'height', val)}
+                                                min={64} max={2048} step={8}
+                                                className="bg-accent/20 border-none ring-1 ring-border/50"
+                                            />
+                                        </FormField>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Sampler Core */}
+                            <div className="flex flex-col gap-4 p-6 rounded-2xl bg-card border border-border shadow-sm">
+                                <h3 className="text-sm font-bold flex items-center gap-2 mb-2">
+                                    <Zap className="w-4 h-4 text-primary" />
+                                    Quality & Speed
+                                </h3>
+                                {formNodes.samplerNode && (
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <FormField label="Steps" name="steps">
+                                            <NumericInput
+                                                value={formNodes.samplerNode.data.inputs?.steps || 20}
+                                                onChange={(val) => handleInputChange(formNodes.samplerNode!.id, 'steps', val)}
+                                                min={1} max={100}
+                                                className="bg-accent/20 border-none ring-1 ring-border/50"
+                                            />
+                                        </FormField>
+                                        <FormField label="CFG Scale" name="cfg">
+                                            <NumericInput
+                                                value={formNodes.samplerNode.data.inputs?.cfg || 7}
+                                                onChange={(val) => handleInputChange(formNodes.samplerNode!.id, 'cfg', val)}
+                                                min={1} max={20} step={0.5}
+                                                className="bg-accent/20 border-none ring-1 ring-border/50"
+                                            />
+                                        </FormField>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Seed / Control Section */}
+                        {formNodes.samplerNode && (
+                            <div className="p-6 rounded-2xl bg-card border border-border shadow-sm">
+                                <div className="flex flex-col sm:flex-row gap-4">
+                                    <div className="flex-1">
+                                        <FormField label="Generation Seed" name="seed">
+                                            <div className="flex gap-2">
+                                                <NumericInput
+                                                    value={formNodes.samplerNode.data.inputs?.seed || 0}
+                                                    onChange={(val) => handleInputChange(formNodes.samplerNode!.id, 'seed', val)}
+                                                    className="bg-accent/10 border-none ring-1 ring-border/50 flex-1"
+                                                />
+                                                <Button
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() => handleInputChange(formNodes.samplerNode!.id, 'seed', Math.floor(Math.random() * 1000000000000))}
+                                                    className="h-9 px-3 border-border/50 hover:bg-accent/50"
+                                                >
+                                                    <RefreshCw className="w-4 h-4" />
+                                                </Button>
+                                            </div>
+                                        </FormField>
+                                    </div>
+                                    <div className="flex items-end">
+                                        <button
+                                            onClick={() => setShowAdvanced(!showAdvanced)}
+                                            className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted-foreground hover:text-primary transition-colors h-9 px-3"
+                                        >
+                                            <Settings2 className="w-4 h-4" />
+                                            {showAdvanced ? "Hide" : "More"} Settings
+                                            {showAdvanced ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {/* Advanced Expandable */}
+                                {showAdvanced && (
+                                    <div className="mt-6 pt-6 border-t border-border/50 grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in slide-in-from-top-2 duration-300">
+                                        <FormField label="Sampler" name="sampler_name">
+                                            <Select
+                                                value={String(formNodes.samplerNode.data.inputs?.sampler_name || 'euler')}
+                                                onChange={(e) => handleInputChange(formNodes.samplerNode!.id, 'sampler_name', e.target.value)}
+                                                className="h-10 bg-accent/5"
+                                            >
+                                                <option value="euler">Euler</option>
+                                                <option value="euler_ancestral">Euler A</option>
+                                                <option value="heun">Heun</option>
+                                                <option value="dpmpp_2m">DPM++ 2M</option>
+                                                <option value="dpmpp_sde">DPM++ SDE</option>
+                                                <option value="ddim">DDIM</option>
+                                                <option value="uni_pc">UniPC</option>
+                                            </Select>
+                                        </FormField>
+                                        <FormField label="Scheduler" name="scheduler">
+                                            <Select
+                                                value={String(formNodes.samplerNode.data.inputs?.scheduler || 'normal')}
+                                                onChange={(e) => handleInputChange(formNodes.samplerNode!.id, 'scheduler', e.target.value)}
+                                                className="h-10 bg-accent/5"
+                                            >
+                                                <option value="normal">Normal</option>
+                                                <option value="karras">Karras</option>
+                                                <option value="exponential">Exponential</option>
+                                                <option value="sgm_uniform">SGM Uniform</option>
+                                                <option value="simple">Simple</option>
+                                            </Select>
+                                        </FormField>
+                                        <FormField label="Denoise Strength" name="denoise">
+                                            <NumericInput
+                                                value={Number(formNodes.samplerNode.data.inputs?.denoise ?? 1.0)}
+                                                onChange={(val) => handleInputChange(formNodes.samplerNode!.id, 'denoise', val)}
+                                                min={0} max={1} step={0.01}
+                                                className="h-10 bg-accent/5"
+                                            />
+                                        </FormField>
+                                        <div className="flex items-center gap-2 p-3 rounded-lg bg-yellow-500/5 text-[10px] text-yellow-600 border border-yellow-500/10">
+                                            <AlertCircle className="w-3 h-3 shrink-0" />
+                                            Advanced parameters can significantly change image style and quality.
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* Mobile Generate Button */}
+                        <div className="lg:hidden">
+                            <GenerateButton isExecuting={isExecuting} />
+                        </div>
+                    </div>
+                </div>
+
+                {/* Right Column - Results Area (5/12) */}
+                <div className="lg:col-span-5 space-y-6">
+                    <div className="hidden lg:block">
+                        <GenerateButton isExecuting={isExecuting} />
+                    </div>
+
+                    <div className="relative aspect-square rounded-[2.5rem] bg-card/40 border-2 border-dashed border-border flex flex-col items-center justify-center overflow-hidden shadow-2xl group transition-all hover:border-primary/40">
+                        {isExecuting ? (
+                            <div className="flex flex-col items-center gap-6 animate-in zoom-in duration-500">
+                                <div className="relative">
+                                    <div className="w-24 h-24 rounded-full border-4 border-primary/20" />
+                                    <div className="absolute inset-0 w-24 h-24 rounded-full border-4 border-primary border-t-transparent animate-spin" />
+                                    <div className="absolute inset-4 rounded-full bg-primary/10 animate-pulse" />
+                                </div>
+                                <div className="space-y-1 text-center">
+                                    <p className="text-xl font-black text-foreground">Forging Art...</p>
+                                    <p className="text-sm text-muted-foreground">Painting with electrons</p>
+                                </div>
+                            </div>
+                        ) : lastImages.length > 0 ? (
+                            <div className="w-full h-full relative group">
+                                <img
+                                    src={lastImages[0].url}
+                                    alt="Generated result"
+                                    className="w-full h-full object-cover transition-transform duration-[2000ms] ease-out group-hover:scale-105"
+                                />
+                                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center gap-4 backdrop-blur-sm">
+                                    <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={() => window.open(lastImages[0].url, '_blank')}
+                                        className="bg-white/10 hover:bg-white/20 border-white/20 text-white backdrop-blur-md rounded-full px-6"
+                                    >
+                                        Enlarge View
+                                    </Button>
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="flex flex-col items-center gap-4 text-muted-foreground p-12 text-center animate-in fade-in duration-1000">
+                                <div className="w-20 h-20 rounded-[1.5rem] bg-gradient-to-br from-primary/10 to-transparent flex items-center justify-center mb-2">
+                                    <ImageIcon className="w-10 h-10 text-primary/30" />
+                                </div>
+                                <div className="space-y-1">
+                                    <p className="text-lg font-bold text-foreground">Ready for creation</p>
+                                    <p className="text-sm max-w-[200px]">Fill the form and hit generate to bring your vision to life.</p>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Quick History Strip */}
+                    <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                            <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                                <Clock className="w-3.5 h-3.5" />
+                                Recent Results
+                            </h3>
+                            {history.length > 0 && (
+                                <button onClick={() => clearGallery()} className="text-[10px] font-bold text-muted-foreground hover:text-red-500 transition-colors uppercase tracking-widest flex items-center gap-1.5">
+                                    <Trash2 className="w-3 h-3" />
+                                    Clear
+                                </button>
+                            )}
+                        </div>
+
+                        {history.length > 0 ? (
+                            <div className="grid grid-cols-5 gap-3">
+                                {history.map((exec) => (
+                                    <div
+                                        key={exec.id}
+                                        className="aspect-square rounded-xl bg-card overflow-hidden border border-border/50 cursor-pointer hover:border-primary transition-all hover:scale-105 shadow-sm"
+                                        title={`View execution from ${new Date(exec.date).toLocaleTimeString()}`}
+                                    >
+                                        {exec.images[0] && (
+                                            <img
+                                                src={exec.images[0].url}
+                                                alt="History result"
+                                                className="w-full h-full object-cover"
+                                            />
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        ) : (
+                            <div className="py-8 rounded-2xl bg-accent/5 border border-dashed border-border/50 flex flex-col items-center justify-center grayscale opacity-50">
+                                <ImageIcon className="w-5 h-5 mb-1" />
+                                <span className="text-[10px] font-medium">History is empty</span>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Tips Sidebar Card */}
+                    <div className="relative group overflow-hidden">
+                        <div className="absolute inset-0 bg-gradient-to-br from-primary/10 to-indigo-500/10 opacity-50 group-hover:opacity-100 transition-opacity" />
+                        <div className="relative p-6 rounded-3xl border border-primary/20 backdrop-blur-sm space-y-3">
+                            <h3 className="text-sm font-bold text-primary flex items-center gap-2">
+                                <Sparkles className="w-4 h-4 fill-current" />
+                                Creative Tip
+                            </h3>
+                            <p className="text-xs text-muted-foreground leading-relaxed font-medium italic">
+                                "Try mixing contrasting concepts: 'A futuristic city built on the back of a giant whale' or 'A cyberpunk geisha in a zero-gravity tea house'."
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+const GenerateButton: React.FC<{ isExecuting: boolean }> = ({ isExecuting }) => {
+    const triggerExecute = () => {
+        const buttons = Array.from(document.querySelectorAll('button'));
+        const executeBtn = buttons.find(b =>
+            (b.innerText.includes('Execute') || b.textContent?.includes('Execute')) &&
+            !b.className.includes('Generator')
+        );
+
+        if (executeBtn) {
+            executeBtn.click();
+        } else {
+            console.warn("Global execute button not found");
+        }
+    };
+
+    return (
+        <Button
+            variant="default"
+            size="lg"
+            onClick={triggerExecute}
+            disabled={isExecuting}
+            className={`w-full py-10 rounded-2xl text-xl font-black shadow-2xl transition-all relative overflow-hidden group border-none ${isExecuting
+                ? 'bg-muted text-muted-foreground'
+                : 'bg-primary hover:bg-primary/90 text-primary-foreground hover:scale-[1.02] active:scale-[0.98]'
+                }`}
+        >
+            <div className="z-10 flex items-center gap-4 tracking-tight">
+                {isExecuting ? (
+                    <>
+                        <Loader className="w-7 h-7 animate-spin" />
+                        <span>Manifesting...</span>
+                    </>
+                ) : (
+                    <>
+                        <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center group-hover:bg-white/30 transition-colors">
+                            <Play className="w-4 h-4 fill-current ml-1" />
+                        </div>
+                        <span className="uppercase tracking-widest text-sm font-black">Generate masterpiece</span>
+                    </>
+                )}
+            </div>
+            {!isExecuting && (
+                <>
+                    <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-[1.5s] ease-in-out" />
+                    <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 blur-3xl -mr-16 -mt-16 group-hover:scale-150 transition-transform duration-1000" />
+                    <div className="absolute bottom-0 left-0 w-32 h-32 bg-indigo-500/20 blur-3xl -ml-16 -mb-16 group-hover:scale-150 transition-transform duration-1000" />
+                </>
+            )}
+        </Button>
+    );
+};
