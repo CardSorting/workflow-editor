@@ -143,56 +143,69 @@ class ExecuteBatchWorkflowView(ExecuteWorkflowView):
                 return json.loads(json.dumps(d))
 
             comfy_base = self.convert_visual_to_comfy(base_workflow_data)
-            queued_tasks = []
+            results = []
+            success_count = 0
+            fail_count = 0
 
             print(f"🚀 Starting batch execution of {len(batch_data)} items")
 
             for i, batch_item in enumerate(batch_data):
-                # Clone the base workflow
-                current_workflow = clone(comfy_base)
+                try:
+                    # Clone the base workflow
+                    current_workflow = clone(comfy_base)
 
-                # Apply overrides
-                # batch_item example: { "3": { "seed": 123 } }
-                # Key is Node ID (or Label, but we'll stick to ID for backend simplicity preferably, 
-                # but frontend sends IDs so we match on IDs).
-                
-                for node_id, inputs in batch_item.items():
-                    # ComfyUI workflow keys are Node IDs
-                    if node_id in current_workflow:
-                        node = current_workflow[node_id]
-                        if 'inputs' in node:
-                            node['inputs'].update(inputs)
-                    else:
-                        # If node ID not found directly, maybe we need to be smarter?
-                        # For now, just log and skip
-                        print(f"⚠️ Batch item {i}: Node {node_id} not found in base workflow")
+                    # Apply overrides
+                    for node_id, inputs in batch_item.items():
+                        if node_id in current_workflow:
+                            node = current_workflow[node_id]
+                            if 'inputs' in node:
+                                node['inputs'].update(inputs)
+                        else:
+                            print(f"⚠️ Batch item {i}: Node {node_id} not found in base workflow")
 
-                # Submit to ComfyUI
-                payload = {
-                    "prompt": current_workflow,
-                    "client_id": str(uuid.uuid4())
-                }
-                
-                # We do sequential requests to ComfyUI to avoid overwhelming it (though it has a queue)
-                # But we don't wait for completion here (fire and forget)
-                response = requests.post(f"{settings.COMFY_API_URL}/prompt", json=payload, timeout=30)
-                response.raise_for_status()
-                data = response.json()
-                
-                prompt_id = data.get('prompt_id')
-                queued_tasks.append({
-                    "task_id": prompt_id,
-                    "status": "queued",
-                    "index": i
-                })
-                
-                # Small delay to ensure order?
-                # time.sleep(0.1) 
+                    # Submit to ComfyUI
+                    payload = {
+                        "prompt": current_workflow,
+                        "client_id": str(uuid.uuid4())
+                    }
+                    
+                    response = requests.post(f"{settings.COMFY_API_URL}/prompt", json=payload, timeout=30)
+                    response.raise_for_status()
+                    data = response.json()
+                    
+                    prompt_id = data.get('prompt_id')
+                    results.append({
+                        "task_id": prompt_id,
+                        "status": "queued",
+                        "index": i
+                    })
+                    success_count += 1
+                    
+                    # Small delay to ensure order and prevent rate limiting
+                    time.sleep(0.05) 
 
-            print(f"✅ Batch execution queued {len(queued_tasks)} tasks")
+                except Exception as item_error:
+                    print(f"❌ Batch item {i} failed: {item_error}")
+                    results.append({
+                        "status": "failed",
+                        "error": str(item_error),
+                        "index": i
+                    })
+                    fail_count += 1
+
+            message = f"Queued {success_count} workflows."
+            if fail_count > 0:
+                message += f" {fail_count} failed."
+
+            print(f"✅ Batch execution completed. {message}")
             return Response({
-                "tasks": queued_tasks,
-                "message": f"Successfully queued {len(queued_tasks)} workflows"
+                "tasks": results,
+                "message": message,
+                "summary": {
+                    "total": len(batch_data),
+                    "success": success_count,
+                    "failed": fail_count
+                }
             })
 
         except Exception as e:
