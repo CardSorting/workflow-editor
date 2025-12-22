@@ -366,20 +366,13 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
     <div className="h-16 bg-card/95 backdrop-blur-sm border-b border-border/50 shadow-sm px-4 md:px-6 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
       {/* Left side - branding & help */}
       <div className="flex items-center gap-3">
-        <Tooltip content="Go to homepage" side="bottom" delay={200}>
-          <button
-            onClick={() => navigate('/')}
-            className="w-9 h-9 rounded-lg bg-gradient-to-br from-primary to-primary/80 flex items-center justify-center hover:from-primary/90 hover:to-primary/70 transition-all duration-200 cursor-pointer shadow-sm hover:shadow-md hover:scale-105 active:scale-95 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-card"
-            aria-label="Go to homepage"
-          >
-            <svg className="w-5 h-5 text-white transition-transform duration-200 group-hover:scale-110" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary to-primary/80 flex items-center justify-center shadow-sm">
+            <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
             </svg>
-          </button>
-        </Tooltip>
-
-        <div className="flex items-center gap-2.5">
-          <h1 className="text-xl font-bold tracking-tight text-foreground select-none hidden sm:block">
+          </div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground select-none hidden md:block">
             DreamFlow
           </h1>
         </div>
@@ -388,12 +381,12 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
         {onShowShortcuts && (
           <Tooltip content="Keyboard shortcuts (Press ?)" side="bottom" delay={300}>
             <Button
-              variant="outline"
+              variant="ghost"
               size="sm"
               onClick={onShowShortcuts}
-              className="gap-1.5 hover:bg-accent/50 hover:scale-105 active:scale-95 transition-all duration-200 focus:ring-2 focus:ring-primary focus:ring-offset-2 ml-1"
+              className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground opacity-50 hover:opacity-100 transition-all"
             >
-              <HelpCircle className="w-4 h-4 transition-transform duration-200 group-hover:scale-110" />
+              <HelpCircle className="w-4 h-4" />
             </Button>
           </Tooltip>
         )}
