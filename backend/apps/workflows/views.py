@@ -14,10 +14,11 @@ class NodeTypesView(views.APIView):
 
     def get(self, request):
         try:
-            response = requests.get(f"{settings.COMFY_API_URL}/object_info")
+            response = requests.get(f"{settings.COMFY_API_URL}/object_info", timeout=10)
             response.raise_for_status()
             return Response(response.json())
         except requests.RequestException as e:
+            print(f"❌ Error fetching node types: {e}")
             return Response(
                 {"error": f"Failed to fetch node types: {str(e)}"},
                 status=status.HTTP_502_BAD_GATEWAY
@@ -98,17 +99,22 @@ class ExecuteWorkflowView(views.APIView):
         }
 
         try:
-            response = requests.post(f"{settings.COMFY_API_URL}/prompt", json=payload)
+            print(f"🚀 Submitting workflow to ComfyUI: {settings.COMFY_API_URL}")
+            response = requests.post(f"{settings.COMFY_API_URL}/prompt", json=payload, timeout=20)
             response.raise_for_status()
             data = response.json()
             
+            prompt_id = data.get('prompt_id')
+            print(f"✅ Workflow queued! Prompt ID: {prompt_id}")
+            
             # ComfyUI /prompt returns {"prompt_id": "..."}
             return Response({
-                "task_id": data.get('prompt_id'),
+                "task_id": prompt_id,
                 "status": "queued",
                 "message": "Workflow execution queued"
             })
         except requests.RequestException as e:
+             print(f"❌ Error submitting workflow: {e}")
              return Response(
                 {"error": f"Failed to execute workflow: {str(e)}"},
                 status=status.HTTP_502_BAD_GATEWAY
@@ -121,11 +127,12 @@ class TaskStatusView(views.APIView):
         try:
             # ComfyUI history endpoint: /history/<prompt_id>
             history_url = f"{settings.COMFY_API_URL}/history/{task_id}"
-            response = requests.get(history_url)
+            response = requests.get(history_url, timeout=30)
             
             if response.status_code == 200:
                 data = response.json()
                 if task_id in data:
+                    print(f"✨ Task {task_id} completed!")
                     # Task is completed
                     task_data = data[task_id]
                     outputs = task_data.get('outputs', {})
@@ -168,30 +175,39 @@ class TaskStatusView(views.APIView):
                             "execution": {
                                 "status": "completed",
                                 "b2_uploads": node_images,
-                                "execution_time": 0 # ComfyUI history doesn't easily give this
+                                "execution_time": 0
                             }
                         }
                     })
                 else:
                     # Not found in history -> could be processing or in queue
-                    # We can check queue: /queue
-                    queue_resp = requests.get(f"{settings.COMFY_API_URL}/queue")
-                    queue_data = queue_resp.json()
-                    
-                    # Check running or pending
-                    # detailed implementation omitted for brevity, assuming 'processing' if not in history
+                    # Try to check queue to give more info
+                    try:
+                        queue_resp = requests.get(f"{settings.COMFY_API_URL}/queue", timeout=5)
+                        queue_data = queue_resp.json()
+                        # Check running or pending (simplified logic for now)
+                        print(f"⏳ Task {task_id} still processing...")
+                    except Exception:
+                        pass
+                        
                     return Response({
                         "status": "processing",
                         "task_id": task_id
                     })
             else:
+                 print(f"⚠️  Task status returned {response.status_code} for {task_id}")
                  return Response({"status": "processing", "task_id": task_id }) # Fallback
-
+        
+        except (requests.Timeout, requests.ConnectionError) as e:
+            # On transient network/timeout errors, don't fail, just say processing
+            print(f"⏳ Transient error checking status for {task_id}: {e}")
+            return Response({"status": "processing", "task_id": task_id})
         except requests.RequestException as e:
-            # On error, maybe just say processing or failed
+            # More serious request error
+            print(f"❌ Error checking status for {task_id}: {e}")
             return Response(
                 {"status": "failed", "error": str(e), "task_id": task_id},
-                status=status.HTTP_200_OK # Return 200 with failed status for frontend handling
+                status=status.HTTP_200_OK
             )
 
 class PresetCategoryViewSet(viewsets.ReadOnlyModelViewSet):
@@ -210,39 +226,15 @@ class CheckpointsView(views.APIView):
     def get(self, request):
         try:
             # Fetch generic object_info to find the right node
-            response = requests.get(f"{settings.COMFY_API_URL}/object_info")
+            response = requests.get(f"{settings.COMFY_API_URL}/object_info", timeout=10)
             response.raise_for_status()
             data = response.json()
-            
-            # Try to find a node that looks like a CheckpointLoader
-            # Common names: CheckpointLoaderSimple, CheckpointLoader, etc.
-            # We look for one that has 'ckpt_name' in required inputs
-            
-            checkpoint_list = []
-            
-            target_nodes = ['CheckpointLoaderSimple', 'CheckpointLoader', 'UNETLoader']
-            
-            # Use a set to avoid duplicates
-            all_checkpoints = set()
-            
-            for node_name in target_nodes:
-                if node_name in data:
-                    node_info = data[node_name]
-                    inputs = node_info.get('input', {}).get('required', {})
-                    
-                    # Check for ckpt_name (Checkpoints) or unet_name (UNETs)
-                    for param in ['ckpt_name', 'unet_name']:
-                        if param in inputs:
-                            options_raw = inputs[param]
-                            # ComfyUI object_info returns a list where the first element is the list of options
-                            if isinstance(options_raw, list) and len(options_raw) > 0 and isinstance(options_raw[0], list):
-                                all_checkpoints.update(options_raw[0])
-            
-            # Convert back to sorted list
+            # ...
             checkpoint_list = sorted(list(all_checkpoints))
             
             return Response({"checkpoints": checkpoint_list})
         except requests.RequestException as e:
+            print(f"❌ Error fetching checkpoints: {e}")
             return Response(
                 {"error": f"Failed to fetch checkpoints: {str(e)}"},
                 status=status.HTTP_502_BAD_GATEWAY
