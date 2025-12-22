@@ -3,7 +3,8 @@
  */
 
 import React, { useCallback, useEffect, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import { Sparkles, Zap, LayoutTemplate } from 'lucide-react';
 import {
   ReactFlow,
   Background,
@@ -47,6 +48,7 @@ const edgeTypes: EdgeTypes = {
 };
 
 const EditorContent: React.FC = () => {
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const {
     nodes,
@@ -347,6 +349,47 @@ const EditorContent: React.FC = () => {
                   maskColor="rgba(0, 0, 0, 0.1)"
                 />
               </ReactFlow>
+
+              {/* Empty State Overlay */}
+              {nodes.length === 0 && (
+                <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/50 backdrop-blur-sm animate-in fade-in duration-500">
+                  <div className="flex flex-col items-center justify-center p-8 max-w-lg w-full">
+                    <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-primary/10 to-purple-500/10 flex items-center justify-center mb-6 shadow-inner border border-white/5">
+                      <Sparkles className="w-10 h-10 text-primary/60" />
+                    </div>
+                    <h2 className="text-2xl font-black tracking-tight mb-2 bg-clip-text text-transparent bg-gradient-to-r from-foreground to-foreground/70">
+                      Empty Canvas
+                    </h2>
+                    <p className="text-muted-foreground text-center mb-8">
+                      Start building your workflow or choose an option below.
+                    </p>
+
+                    <div className="flex gap-4 w-full">
+                      <button
+                        onClick={() => navigate('/editor?preset=simple')}
+                        className="flex-1 group relative overflow-hidden rounded-xl bg-primary shadow-lg hover:shadow-primary/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+                      >
+                        <div className="relative h-full p-4 flex flex-col items-center text-center gap-2">
+                          <Zap className="w-6 h-6 text-primary-foreground mb-1" />
+                          <h3 className="font-bold text-primary-foreground text-sm">Quick Start</h3>
+                          <p className="text-[10px] text-primary-foreground/70">Load default workflow</p>
+                        </div>
+                      </button>
+
+                      <button
+                        onClick={() => navigate('/templates')}
+                        className="flex-1 group relative overflow-hidden rounded-xl bg-card border border-border/50 shadow-sm hover:shadow-md transition-all hover:scale-[1.02] active:scale-[0.98]"
+                      >
+                        <div className="relative h-full p-4 flex flex-col items-center text-center gap-2">
+                          <LayoutTemplate className="w-6 h-6 text-foreground mb-1" />
+                          <h3 className="font-bold text-foreground text-sm">Templates</h3>
+                          <p className="text-[10px] text-muted-foreground">Browse community presets</p>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
             <PropertiesPanel />
           </>

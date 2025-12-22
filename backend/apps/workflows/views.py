@@ -14,7 +14,7 @@ class NodeTypesView(views.APIView):
 
     def get(self, request):
         try:
-            response = requests.get(f"{settings.COMFY_API_URL}/object_info", timeout=30)
+            response = requests.get(f"{settings.COMFY_API_URL}/object_info", timeout=200)
             response.raise_for_status()
             return Response(response.json())
         except Exception as e:
@@ -227,7 +227,7 @@ class CheckpointsView(views.APIView):
         try:
             # Fetch generic object_info to find the right node
             # Increased timeout to 60s for cold starts
-            response = requests.get(f"{settings.COMFY_API_URL}/object_info", timeout=60)
+            response = requests.get(f"{settings.COMFY_API_URL}/object_info", timeout=200)
             response.raise_for_status()
             data = response.json()
             # Try to find a node that looks like a CheckpointLoader

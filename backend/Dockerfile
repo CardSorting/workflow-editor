@@ -33,4 +33,4 @@ RUN python manage.py collectstatic --noinput
 EXPOSE 8080
 
 # Run migrations, load presets, then start gunicorn
-CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py load_presets && gunicorn --bind 0.0.0.0:8080 core.wsgi:application"]
+CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py load_presets && gunicorn --bind 0.0.0.0:8080 --timeout 300 core.wsgi:application"]

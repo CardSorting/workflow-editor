@@ -3,6 +3,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useFlowStore } from '../stores/flowStore';
 import { useGalleryStore } from '../stores/galleryStore';
 import { FormField } from './ui/FormField';
@@ -30,6 +31,7 @@ import {
 import { useCheckpointModal } from '../contexts/CheckpointModalContext';
 
 export const FormView: React.FC = () => {
+    const navigate = useNavigate();
     const { nodes, updateNodeData, isExecuting } = useFlowStore();
     const { executions, clearGallery } = useGalleryStore();
     const { openModal } = useCheckpointModal();
@@ -108,14 +110,48 @@ export const FormView: React.FC = () => {
 
     if (nodes.length === 0) {
         return (
-            <div className="flex-1 flex flex-col items-center justify-center p-12 text-center bg-background/50 backdrop-blur-sm">
-                <div className="w-20 h-20 rounded-2xl bg-muted flex items-center justify-center mb-6">
-                    <ImageIcon className="w-10 h-10 text-muted-foreground/50" />
+            <div className="flex-1 flex flex-col items-center justify-center p-12 text-center bg-background/50 backdrop-blur-sm animate-in fade-in duration-500">
+                <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-primary/10 to-purple-500/10 flex items-center justify-center mb-8 shadow-inner border border-white/5">
+                    <Sparkles className="w-12 h-12 text-primary/60" />
                 </div>
-                <h2 className="text-2xl font-bold mb-2">No workflow loaded</h2>
-                <p className="text-muted-foreground max-w-md mx-auto">
-                    Please select a workflow template from the Marketplace or go to the Editor to build one first.
+                <h2 className="text-3xl font-black tracking-tight mb-3 bg-clip-text text-transparent bg-gradient-to-r from-foreground to-foreground/70">
+                    Ready to Create?
+                </h2>
+                <p className="text-muted-foreground max-w-md mx-auto mb-10 text-lg">
+                    Choose how you want to start your creative journey.
                 </p>
+
+                <div className="flex flex-col sm:flex-row gap-4 w-full max-w-md">
+                    <button
+                        onClick={() => navigate('/editor?preset=simple')}
+                        className="flex-1 group relative overflow-hidden rounded-2xl bg-primary p-px focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+                    >
+                        <div className="relative h-full bg-primary/10 group-hover:bg-primary/20 transition-colors rounded-[15px] p-6 flex flex-col items-center text-center gap-3 backdrop-blur-sm">
+                            <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center group-hover:scale-110 transition-transform">
+                                <Zap className="w-5 h-5 text-primary-foreground" />
+                            </div>
+                            <div>
+                                <h3 className="font-bold text-white">Quick Start</h3>
+                                <p className="text-xs text-white/70 mt-1">Instant standard workflow</p>
+                            </div>
+                        </div>
+                    </button>
+
+                    <button
+                        onClick={() => navigate('/templates')}
+                        className="flex-1 group relative overflow-hidden rounded-2xl bg-border p-px focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 hover:bg-primary/20 transition-colors"
+                    >
+                        <div className="relative h-full bg-card group-hover:bg-card/80 transition-colors rounded-[15px] p-6 flex flex-col items-center text-center gap-3">
+                            <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center group-hover:scale-110 transition-transform">
+                                <Layout className="w-5 h-5 text-foreground" />
+                            </div>
+                            <div>
+                                <h3 className="font-bold text-foreground">Templates</h3>
+                                <p className="text-xs text-muted-foreground mt-1">Browse community presets</p>
+                            </div>
+                        </div>
+                    </button>
+                </div>
             </div>
         );
     }
