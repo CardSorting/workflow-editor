@@ -136,4 +136,4 @@ REST_FRAMEWORK = {
 CORS_ALLOW_ALL_ORIGINS = True # Relaxed for dev
 
 # ComfyUI Configuration
-COMFY_API_URL = os.environ.get('COMFY_API_URL', 'https://cardsorting--comfyui-api-debug-fix-v3-web-v3.modal.run')
+COMFY_API_URL = os.environ.get('COMFY_API_URL', 'https://cardsorting--comfyui-web.modal.run')
