@@ -29,5 +29,5 @@ COPY . /app/
 # Expose port
 EXPOSE 8080
 
-# Run gunicorn
-CMD ["gunicorn", "--bind", "0.0.0.0:8080", "core.wsgi:application"]
+# Run migrations, load presets, then start gunicorn
+CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py load_presets && gunicorn --bind 0.0.0.0:8080 core.wsgi:application"]
