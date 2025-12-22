@@ -20,7 +20,7 @@ if [ -f ../.env ]; then
 fi
 
 SECRET_KEY=${SECRET_KEY:-"django-insecure-prod-key-change-me"}
-COMFY_API_URL=${COMFY_API_URL:-"https://cardsorting--comfyui-api-debug-web.modal.run"}
+COMFY_API_URL=${COMFY_API_URL:-"https://cardsorting--comfyui-api-debug-fix-v4-web-v3.modal.run"}
 
 echo "Deploying with COMFY_API_URL: $COMFY_API_URL"
 
