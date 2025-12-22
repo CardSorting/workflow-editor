@@ -29,15 +29,131 @@ import {
     Trash2,
     Box,
     ChevronRight,
+    List,
+    Grid,
+    Copy,
+    Check,
+    FileText,
+    Wand2,
+    AlignLeft,
+    ArrowRight,
 } from 'lucide-react';
 import { useCheckpointModal } from '../contexts/CheckpointModalContext';
+import { useWorkflowExecution } from '../hooks/useWorkflowExecution';
 
 export const FormView: React.FC = () => {
     const navigate = useNavigate();
-    const { nodes, updateNodeData, isExecuting } = useFlowStore();
+    const { nodes, updateNodeData } = useFlowStore();
     const { executions, clearGallery } = useGalleryStore();
     const { openModal } = useCheckpointModal();
     const [showAdvanced, setShowAdvanced] = useState(false);
+    const [batchMode, setBatchMode] = useState(false);
+    const [batchJson, setBatchJson] = useState('');
+    const [batchStrategy, setBatchStrategy] = useState<'list' | 'grid'>('list');
+    const [copied, setCopied] = useState(false);
+    const [batchError, setBatchError] = useState<string | null>(null);
+
+    const { handleExecute, handleRunBatch, isExecuting } = useWorkflowExecution();
+
+    // Template options
+    const templateOptions = useMemo(() => {
+        const ksampler = nodes.find(n => n.data.classType === 'KSampler');
+        const positivePrompt = nodes.find(n =>
+            n.data.label?.toLowerCase().includes('positive') ||
+            n.data.classType === 'CLIPTextEncode'
+        );
+        const ksamplerId = ksampler?.id || "3";
+        const promptId = positivePrompt?.id || "6";
+
+        return {
+            seedSweep: batchStrategy === 'list'
+                ? `[\n  { "${ksamplerId}": { "seed": 100 } },\n  { "${ksamplerId}": { "seed": 200 } },\n  { "${ksamplerId}": { "seed": 300 } }\n]`
+                : `{\n  "${ksamplerId}": {\n    "seed": [100, 200, 300]\n  }\n}`,
+            promptComparison: batchStrategy === 'list'
+                ? `[\n  { "${promptId}": { "text": "A lush forest" } },\n  { "${promptId}": { "text": "A snowy mountain" } }\n]`
+                : `{\n  "${promptId}": {\n    "text": ["Lush forest", "Snowy mountain"]\n  }\n}`,
+            advanced: batchStrategy === 'list'
+                ? `[\n  {\n    "${ksamplerId}": { "seed": 123, "steps": 20 },\n    "${promptId}": { "text": "Masterpiece, 8k" }\n  }\n]`
+                : `{\n  "${ksamplerId}": {\n    "steps": [20, 30, 40]\n  },\n  "${promptId}": {\n    "text": ["Pencil sketch", "Oil painting"]\n  }\n}`
+        };
+    }, [nodes, batchStrategy]);
+
+    const template = templateOptions.seedSweep;
+
+    const handlePrettify = () => {
+        try {
+            const parsed = JSON.parse(batchJson);
+            setBatchJson(JSON.stringify(parsed, null, 2));
+            setBatchError(null);
+        } catch (e) {
+            setBatchError('Cannot format invalid JSON');
+        }
+    };
+
+    const taskCount = useMemo(() => {
+        if (!batchJson.trim()) return 0;
+        try {
+            const parsed = JSON.parse(batchJson);
+            if (batchStrategy === 'list' && Array.isArray(parsed)) {
+                return parsed.length;
+            }
+            if (batchStrategy === 'grid' && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                let total = 1;
+                let hasGridValues = false;
+
+                // Deep scan for arrays in the grid object
+                Object.values(parsed).forEach((nodeData: any) => {
+                    if (typeof nodeData === 'object' && nodeData !== null) {
+                        Object.values(nodeData).forEach((val: any) => {
+                            if (Array.isArray(val)) {
+                                total *= val.length;
+                                hasGridValues = true;
+                            }
+                        });
+                    }
+                });
+
+                return hasGridValues ? total : (Object.keys(parsed).length > 0 ? 1 : 0);
+            }
+        } catch (e) {
+            return 0;
+        }
+        return 0;
+    }, [batchJson, batchStrategy]);
+
+    const handleCopy = (text?: string) => {
+        navigator.clipboard.writeText(text || template);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+    };
+
+    const applyTemplate = (type: keyof typeof templateOptions) => {
+        setBatchJson(templateOptions[type]);
+        setBatchError(null);
+    };
+
+    const onRunBatch = () => {
+        setBatchError(null);
+        if (!batchJson.trim()) {
+            setBatchError('Please enter JSON data.');
+            return;
+        }
+
+        try {
+            const parsed = JSON.parse(batchJson);
+            if (batchStrategy === 'list' && !Array.isArray(parsed)) {
+                setBatchError('In "List" mode, input must be a JSON Array.');
+                return;
+            }
+            if (batchStrategy === 'grid' && (Array.isArray(parsed) || typeof parsed !== 'object')) {
+                setBatchError('In "Grid" mode, input must be a JSON Object.');
+                return;
+            }
+            handleRunBatch(parsed);
+        } catch (e) {
+            setBatchError('Invalid JSON syntax.');
+        }
+    };
 
     // Find the most relevant nodes for the form
     const formNodes = useMemo(() => {
@@ -169,16 +285,162 @@ export const FormView: React.FC = () => {
                 {/* Left Column - Form Controls (7/12) */}
                 <div className="lg:col-span-7 space-y-8 animate-in fade-in slide-in-from-left duration-700">
                     <header className="space-y-3">
-                        <div className="flex items-center gap-2.5">
-                            <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-primary/10 text-primary">
-                                <Sparkles className="w-4 h-4 fill-current" />
-                            </span>
-                            <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-primary/80">Premium Al Generation</h2>
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2.5">
+                                <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-primary/10 text-primary">
+                                    <Sparkles className="w-4 h-4 fill-current" />
+                                </span>
+                                <h2 className="text-xs font-bold uppercase tracking-[0.2em] text-primary/80">Premium Al Generation</h2>
+                            </div>
+
+                            {/* Batch Mode Toggle */}
+                            <button
+                                onClick={() => setBatchMode(!batchMode)}
+                                className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${batchMode
+                                    ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20 scale-105'
+                                    : 'bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground'
+                                    }`}
+                            >
+                                <Zap className={`w-3 h-3 ${batchMode ? 'fill-current' : ''}`} />
+                                {batchMode ? 'Batch Mode Active' : 'Enable Batch Mode'}
+                            </button>
                         </div>
                         <h1 className="text-4xl lg:text-5xl font-black tracking-tight text-foreground leading-[1.1]">
                             Manifest your <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-purple-500 to-indigo-600">imagination</span>
                         </h1>
                     </header>
+
+                    {/* Batch Configuration Section */}
+                    {batchMode && (
+                        <div className="p-6 border-2 border-primary/20 bg-primary/5 rounded-3xl shadow-xl animate-in fade-in slide-in-from-top-4 duration-500">
+                            <div className="space-y-6">
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-10 h-10 rounded-xl bg-primary/20 flex items-center justify-center text-primary">
+                                            <FileText className="w-5 h-5" />
+                                        </div>
+                                        <div>
+                                            <h3 className="font-bold text-foreground">Batch Import</h3>
+                                            <p className="text-xs text-muted-foreground">Process multiple iterations at once</p>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex bg-muted/50 p-1 rounded-lg border border-border/50">
+                                        <button
+                                            onClick={() => setBatchStrategy('list')}
+                                            className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all ${batchStrategy === 'list' ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                                        >
+                                            <List className="w-3 h-3" />
+                                            Sequential
+                                        </button>
+                                        <button
+                                            onClick={() => setBatchStrategy('grid')}
+                                            className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all ${batchStrategy === 'grid' ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                                        >
+                                            <Grid className="w-3 h-3" />
+                                            Grid
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-3">
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-3">
+                                            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground flex items-center gap-2">
+                                                JSON Configuration
+                                            </label>
+                                            {taskCount > 0 && (
+                                                <div className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[10px] font-black animate-in zoom-in duration-300">
+                                                    {taskCount} {taskCount === 1 ? 'Task' : 'Tasks'} Estimated
+                                                </div>
+                                            )}
+                                            {batchError && <span className="text-red-500 text-[10px] font-bold">({batchError})</span>}
+                                        </div>
+                                        <div className="flex items-center gap-3">
+                                            <button
+                                                onClick={handlePrettify}
+                                                className="flex items-center gap-1.5 text-[10px] font-bold text-muted-foreground hover:text-primary transition-colors"
+                                                title="Format JSON"
+                                            >
+                                                <AlignLeft className="w-3 h-3" />
+                                                Prettify
+                                            </button>
+                                            <button
+                                                onClick={() => handleCopy()}
+                                                className="flex items-center gap-1.5 text-[10px] font-bold text-primary hover:underline"
+                                            >
+                                                {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                                                {copied ? 'Copied!' : 'Copy Template'}
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div className="relative group">
+                                        <textarea
+                                            value={batchJson}
+                                            onChange={(e) => {
+                                                setBatchJson(e.target.value);
+                                                setBatchError(null);
+                                            }}
+                                            placeholder={`Paste your JSON here...\nExample:\n${template}`}
+                                            className={`w-full min-h-[200px] p-4 rounded-xl bg-card border font-mono text-xs leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all ${batchError ? 'border-red-500/50' : 'border-border group-hover:border-primary/30'}`}
+                                        />
+                                        {!batchJson && (
+                                            <div className="absolute inset-0 pointer-events-none p-4 text-muted-foreground/30 font-mono text-xs whitespace-pre">
+                                                {template}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div className="p-4 rounded-xl bg-card/50 border border-border/50 space-y-3">
+                                        <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
+                                            <Wand2 className="w-3 h-3" />
+                                            Quick Templates
+                                        </p>
+                                        <div className="flex flex-wrap gap-2">
+                                            <button
+                                                onClick={() => applyTemplate('seedSweep')}
+                                                className="px-2.5 py-1.5 rounded-lg bg-muted hover:bg-primary/10 hover:text-primary text-[10px] font-bold border border-border/50 transition-all flex items-center gap-2 group"
+                                            >
+                                                Seed Sweep
+                                                <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all" />
+                                            </button>
+                                            <button
+                                                onClick={() => applyTemplate('promptComparison')}
+                                                className="px-2.5 py-1.5 rounded-lg bg-muted hover:bg-primary/10 hover:text-primary text-[10px] font-bold border border-border/50 transition-all flex items-center gap-2 group"
+                                            >
+                                                Prompt Variation
+                                                <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all" />
+                                            </button>
+                                            <button
+                                                onClick={() => applyTemplate('advanced')}
+                                                className="px-2.5 py-1.5 rounded-lg bg-muted hover:bg-primary/10 hover:text-primary text-[10px] font-bold border border-border/50 transition-all flex items-center gap-2 group"
+                                            >
+                                                Multi-Node
+                                                <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all" />
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div className="p-4 rounded-xl bg-card/50 border border-border/50">
+                                        <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-3 flex items-center gap-2">
+                                            <AlertCircle className="w-3 h-3" />
+                                            Target Node IDs
+                                        </p>
+                                        <div className="flex flex-wrap gap-2 max-h-[100px] overflow-y-auto pr-2">
+                                            {nodes.filter(n => n.data.classType).map(node => (
+                                                <div key={node.id} className="px-2 py-1 rounded bg-muted text-[10px] font-mono border border-border/50 text-foreground/70">
+                                                    <span className="text-primary font-bold">{node.id}</span>: {node.data.label || node.data.classType}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
 
                     <div className="space-y-6">
                         {/* Model & Reset Section */}
@@ -424,7 +686,12 @@ export const FormView: React.FC = () => {
 
                         {/* Mobile Generate Button */}
                         <div className="lg:hidden">
-                            <GenerateButton isExecuting={isExecuting} />
+                            <GenerateButton
+                                isExecuting={isExecuting}
+                                batchMode={batchMode}
+                                onExecute={handleExecute}
+                                onRunBatch={onRunBatch}
+                            />
                         </div>
                     </div>
                 </div>
@@ -432,7 +699,12 @@ export const FormView: React.FC = () => {
                 {/* Right Column - Results Area (5/12) */}
                 <div className="lg:col-span-5 space-y-6">
                     <div className="hidden lg:block">
-                        <GenerateButton isExecuting={isExecuting} />
+                        <GenerateButton
+                            isExecuting={isExecuting}
+                            batchMode={batchMode}
+                            onExecute={handleExecute}
+                            onRunBatch={onRunBatch}
+                        />
                     </div>
 
                     <div className="relative aspect-square rounded-[2.5rem] bg-card/40 border-2 border-dashed border-border flex flex-col items-center justify-center overflow-hidden shadow-2xl group transition-all hover:border-primary/40">
@@ -539,30 +811,23 @@ export const FormView: React.FC = () => {
     );
 };
 
-const GenerateButton: React.FC<{ isExecuting: boolean }> = ({ isExecuting }) => {
-    const triggerExecute = () => {
-        const buttons = Array.from(document.querySelectorAll('button'));
-        const executeBtn = buttons.find(b =>
-            (b.innerText.includes('Execute') || b.textContent?.includes('Execute')) &&
-            !b.className.includes('Generator')
-        );
-
-        if (executeBtn) {
-            executeBtn.click();
-        } else {
-            console.warn("Global execute button not found");
-        }
-    };
-
+const GenerateButton: React.FC<{
+    isExecuting: boolean;
+    batchMode: boolean;
+    onExecute: () => Promise<void>;
+    onRunBatch: () => void;
+}> = ({ isExecuting, batchMode, onExecute, onRunBatch }) => {
     return (
         <Button
             variant="default"
             size="lg"
-            onClick={triggerExecute}
+            onClick={batchMode ? onRunBatch : onExecute}
             disabled={isExecuting}
             className={`w-full py-10 rounded-2xl text-xl font-black shadow-2xl transition-all relative overflow-hidden group border-none ${isExecuting
                 ? 'bg-muted text-muted-foreground'
-                : 'bg-primary hover:bg-primary/90 text-primary-foreground hover:scale-[1.02] active:scale-[0.98]'
+                : batchMode
+                    ? 'bg-gradient-to-r from-primary to-indigo-600 hover:scale-[1.02] active:scale-[0.98]'
+                    : 'bg-primary hover:bg-primary/90 text-primary-foreground hover:scale-[1.02] active:scale-[0.98]'
                 }`}
         >
             <div className="z-10 flex items-center gap-4 tracking-tight">
@@ -574,9 +839,11 @@ const GenerateButton: React.FC<{ isExecuting: boolean }> = ({ isExecuting }) => 
                 ) : (
                     <>
                         <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center group-hover:bg-white/30 transition-colors">
-                            <Play className="w-4 h-4 fill-current ml-1" />
+                            {batchMode ? <Zap className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current ml-1" />}
                         </div>
-                        <span className="uppercase tracking-widest text-sm font-black">Generate masterpiece</span>
+                        <span className="uppercase tracking-widest text-sm font-black">
+                            {batchMode ? 'Run Batch Process' : 'Generate masterpiece'}
+                        </span>
                     </>
                 )}
             </div>
