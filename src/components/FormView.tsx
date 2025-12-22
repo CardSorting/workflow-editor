@@ -57,28 +57,43 @@ export const FormView: React.FC = () => {
 
     // Template options
     const templateOptions = useMemo(() => {
+        // Find relevant nodes
         const ksampler = nodes.find(n => n.data.classType === 'KSampler');
         const positivePrompt = nodes.find(n =>
+            n.id === '6' || // Standard ID
             n.data.label?.toLowerCase().includes('positive') ||
             n.data.classType === 'CLIPTextEncode'
         );
-        const ksamplerId = ksampler?.id || "3";
-        const promptId = positivePrompt?.id || "6";
+        const negativePrompt = nodes.find(n =>
+            n.id === '7' || // Standard ID
+            (n.data.label?.toLowerCase().includes('negative') && n.data.classType === 'CLIPTextEncode')
+        );
+        const sizeNode = nodes.find(n =>
+            n.id === '5' || // Standard ID
+            n.data.classType.includes('LatentImage')
+        );
 
-        return {
-            seedSweep: batchStrategy === 'list'
-                ? `[\n  { "${ksamplerId}": { "seed": 100 } },\n  { "${ksamplerId}": { "seed": 200 } },\n  { "${ksamplerId}": { "seed": 300 } }\n]`
-                : `{\n  "${ksamplerId}": {\n    "seed": [100, 200, 300]\n  }\n}`,
-            promptComparison: batchStrategy === 'list'
-                ? `[\n  { "${promptId}": { "text": "A lush forest" } },\n  { "${promptId}": { "text": "A snowy mountain" } }\n]`
-                : `{\n  "${promptId}": {\n    "text": ["Lush forest", "Snowy mountain"]\n  }\n}`,
-            advanced: batchStrategy === 'list'
-                ? `[\n  {\n    "${ksamplerId}": { "seed": 123, "steps": 20 },\n    "${promptId}": { "text": "Masterpiece, 8k" }\n  }\n]`
-                : `{\n  "${ksamplerId}": {\n    "steps": [20, 30, 40]\n  },\n  "${promptId}": {\n    "text": ["Pencil sketch", "Oil painting"]\n  }\n}`
+        const ksamplerId = ksampler?.id || "3";
+        const posPromptId = positivePrompt?.id || "6";
+        const negPromptId = negativePrompt?.id || "7";
+        const sizeNodeId = sizeNode?.id || "5";
+
+        const listTemplates = {
+            seedSweep: `[\n  { "${ksamplerId}": { "seed": 1001 } },\n  { "${ksamplerId}": { "seed": 1002 } },\n  { "${ksamplerId}": { "seed": 1003 } }\n]`,
+            promptVariations: `[\n  {\n    "${posPromptId}": { "text": "A majestic lion in the savannah, cinematic lighting, 8k" },\n    "${negPromptId}": { "text": "blur, low quality, distorted, text" }\n  },\n  {\n    "${posPromptId}": { "text": "A futuristic city at night, neon lights, cyberpunk" },\n    "${negPromptId}": { "text": "nature, trees, daylight" }\n  }\n]`,
+            fullProduction: `[\n  {\n    "${posPromptId}": { "text": "Cybernetic tiger, masterpiece, intricate detail" },\n    "${ksamplerId}": { "steps": 25, "cfg": 7.5, "seed": 42 },\n    "${sizeNodeId}": { "width": 1024, "height": 1024 }\n  },\n  {\n    "${posPromptId}": { "text": "Abstract oil painting, vibrant strokes" },\n    "${ksamplerId}": { "steps": 20, "cfg": 8.0, "seed": 123 },\n    "${sizeNodeId}": { "width": 1216, "height": 832 }\n  }\n]`
         };
+
+        const gridTemplates = {
+            seedSweep: `{\n  "${ksamplerId}": {\n    "seed": [1001, 1002, 1003]\n  }\n}`,
+            promptVariations: `{\n  "${posPromptId}": {\n    "text": [\n      "Red dragon in caves",\n      "White dragon in mountains",\n      "Gold dragon in forest"\n    ]\n  },\n  "${negPromptId}": {\n    "text": ["cartoon, simple", "photorealistic"]\n  }\n}`,
+            fullProduction: `{\n  "${posPromptId}": {\n    "text": ["Ancient temple inside a jungle", "Modern cyberpunk skyscraper"]\n  },\n  "${ksamplerId}": {\n    "steps": [20, 30]\n  },\n  "${sizeNodeId}": {\n    "width": [1024, 1216]\n  }\n}`
+        };
+
+        return batchStrategy === 'list' ? listTemplates : gridTemplates;
     }, [nodes, batchStrategy]);
 
-    const template = templateOptions.seedSweep;
+    const template = templateOptions.promptVariations;
 
     const handlePrettify = () => {
         try {
@@ -408,17 +423,17 @@ export const FormView: React.FC = () => {
                                                 <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all" />
                                             </button>
                                             <button
-                                                onClick={() => applyTemplate('promptComparison')}
+                                                onClick={() => applyTemplate('promptVariations')}
                                                 className="px-2.5 py-1.5 rounded-lg bg-muted hover:bg-primary/10 hover:text-primary text-[10px] font-bold border border-border/50 transition-all flex items-center gap-2 group"
                                             >
-                                                Prompt Variation
+                                                Prompt Variations
                                                 <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all" />
                                             </button>
                                             <button
-                                                onClick={() => applyTemplate('advanced')}
+                                                onClick={() => applyTemplate('fullProduction')}
                                                 className="px-2.5 py-1.5 rounded-lg bg-muted hover:bg-primary/10 hover:text-primary text-[10px] font-bold border border-border/50 transition-all flex items-center gap-2 group"
                                             >
-                                                Multi-Node
+                                                Full Production
                                                 <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all" />
                                             </button>
                                         </div>
