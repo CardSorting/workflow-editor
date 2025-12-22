@@ -337,7 +337,7 @@ export const FormView: React.FC = () => {
                                                 <Zap className="w-8 h-8 fill-current" />
                                             </div>
                                             <div>
-                                                <h3 className="text-2xl font-black text-foreground tracking-tight">Batch Engine</h3>
+                                                <h3 className="text-2xl font-black text-white tracking-tight">Batch Engine</h3>
                                                 <div className="flex items-center gap-2 mt-1">
                                                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.5)]" />
                                                     <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-400">System Ready</p>
@@ -350,7 +350,7 @@ export const FormView: React.FC = () => {
                                                 onClick={() => setBatchStrategy('list')}
                                                 className={`flex items-center gap-2.5 px-6 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all duration-300 ${batchStrategy === 'list'
                                                     ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/25 scale-100'
-                                                    : 'text-muted-foreground hover:text-foreground hover:bg-white/5'
+                                                    : 'text-white/60 hover:text-white hover:bg-white/5'
                                                     }`}
                                             >
                                                 <List className="w-4 h-4" />
@@ -360,7 +360,7 @@ export const FormView: React.FC = () => {
                                                 onClick={() => setBatchStrategy('grid')}
                                                 className={`flex items-center gap-2.5 px-6 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all duration-300 ${batchStrategy === 'grid'
                                                     ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/25 scale-100'
-                                                    : 'text-muted-foreground hover:text-foreground hover:bg-white/5'
+                                                    : 'text-white/60 hover:text-white hover:bg-white/5'
                                                     }`}
                                             >
                                                 <Grid className="w-4 h-4" />
@@ -380,7 +380,7 @@ export const FormView: React.FC = () => {
                                                         ? 'bg-red-500/10 text-red-500 border-red-500/20'
                                                         : taskCount > 0
                                                             ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
-                                                            : 'bg-muted/10 text-muted-foreground border-transparent'
+                                                            : 'bg-white/5 text-white/50 border-transparent'
                                                         }`}>
                                                         {batchError ? (
                                                             <>
@@ -399,13 +399,13 @@ export const FormView: React.FC = () => {
                                                 <div className="flex items-center gap-2">
                                                     <button
                                                         onClick={handlePrettify}
-                                                        className="h-8 px-3 rounded-md bg-white/5 hover:bg-white/10 text-[10px] font-bold uppercase tracking-wider text-muted-foreground hover:text-primary transition-colors border border-white/5"
+                                                        className="h-8 px-3 rounded-md bg-white/5 hover:bg-white/10 text-[10px] font-bold uppercase tracking-wider text-white/60 hover:text-primary transition-colors border border-white/5"
                                                     >
                                                         Format
                                                     </button>
                                                     <button
                                                         onClick={() => handleCopy()}
-                                                        className="h-8 px-3 rounded-md bg-white/5 hover:bg-white/10 text-[10px] font-bold uppercase tracking-wider text-muted-foreground hover:text-primary transition-colors border border-white/5 flex items-center gap-2"
+                                                        className="h-8 px-3 rounded-md bg-white/5 hover:bg-white/10 text-[10px] font-bold uppercase tracking-wider text-white/60 hover:text-primary transition-colors border border-white/5 flex items-center gap-2"
                                                     >
                                                         {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                                                         {copied ? 'Copied' : 'Copy'}
@@ -422,7 +422,7 @@ export const FormView: React.FC = () => {
                                                             setBatchError(null);
                                                         }}
                                                         placeholder={`// Paste your JSON here...\n// Example:\n${template}`}
-                                                        className="w-full min-h-[400px] p-6 bg-transparent text-sm font-mono leading-relaxed resize-y focus:outline-none selection:bg-primary/30 placeholder:text-muted-foreground/20 text-foreground/90 relative z-10"
+                                                        className="w-full min-h-[400px] p-6 bg-transparent text-sm font-mono leading-relaxed resize-y focus:outline-none selection:bg-primary/30 placeholder:text-white/50 text-white/90 relative z-10"
                                                         spellCheck={false}
                                                     />
                                                 </div>
@@ -452,8 +452,8 @@ export const FormView: React.FC = () => {
                                                                     <t.icon className="w-4 h-4" />
                                                                 </div>
                                                                 <div>
-                                                                    <span className="block text-sm font-bold text-foreground group-hover:text-primary transition-colors">{t.label}</span>
-                                                                    <span className="block text-[10px] text-muted-foreground mt-0.5">{t.desc}</span>
+                                                                    <span className="block text-sm font-bold text-white group-hover:text-primary transition-colors">{t.label}</span>
+                                                                    <span className="block text-[10px] text-white/50 mt-0.5">{t.desc}</span>
                                                                 </div>
                                                             </div>
                                                         </button>
@@ -462,17 +462,17 @@ export const FormView: React.FC = () => {
                                             </div>
 
                                             <div className="space-y-4">
-                                                <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground flex items-center gap-2">
+                                                <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-white/40 flex items-center gap-2">
                                                     <Box className="w-3.5 h-3.5" />
                                                     Node Reference
                                                 </h4>
                                                 <div className="rounded-xl border border-white/5 bg-black/20 p-2 overflow-hidden max-h-[200px] overflow-y-auto custom-scrollbar">
                                                     {nodes.filter(n => n.data.classType).map(node => (
                                                         <div key={node.id} className="flex items-center justify-between gap-2 p-2 rounded-lg hover:bg-white/5 transition-colors group/node cursor-copy" onClick={() => handleCopy(node.id)}>
-                                                            <span className="text-[10px] font-mono text-muted-foreground group-hover/node:text-foreground transition-colors truncate flex-1">
+                                                            <span className="text-[10px] font-mono text-white/60 group-hover/node:text-white transition-colors truncate flex-1">
                                                                 {node.data.label || node.data.classType}
                                                             </span>
-                                                            <span className="h-5 px-1.5 rounded bg-white/5 text-[9px] font-mono text-muted-foreground flex items-center justify-center border border-white/5 group-hover/node:border-primary/30 group-hover/node:bg-primary/10 group-hover/node:text-primary transition-all">
+                                                            <span className="h-5 px-1.5 rounded bg-white/5 text-[9px] font-mono text-white/40 flex items-center justify-center border border-white/5 group-hover/node:border-primary/30 group-hover/node:bg-primary/10 group-hover/node:text-primary transition-all">
                                                                 {node.id}
                                                             </span>
                                                         </div>
