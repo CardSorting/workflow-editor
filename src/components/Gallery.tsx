@@ -9,7 +9,7 @@ import { useGalleryStore, type GalleryImage } from '../stores/galleryStore';
 import {
   X, Download, Trash2, Image as ImageIcon, Calendar, Clock, ArrowLeft,
   Search, Grid3x3, List, SortAsc, ChevronRight,
-  Eye, FileImage, RefreshCw, Filter, Layout, Maximize2, Share2, ChevronLeft
+  Eye, FileImage
 } from 'lucide-react';
 import { ROUTES } from '../routes/config';
 import { Button } from './ui/Button';
@@ -145,11 +145,9 @@ export const Gallery: React.FC = () => {
     }
 
     // Process sequentially with delay to avoid browser blocking
-    let count = 0;
     for (const image of images) {
       try {
         await handleDownload(image);
-        count++;
         // Small delay between downloads
         await new Promise(resolve => setTimeout(resolve, 500));
       } catch (e) {
