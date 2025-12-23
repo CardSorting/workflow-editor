@@ -8,6 +8,7 @@ import { Tooltip } from '../ui/Tooltip';
 import { Play, Loader, Image as ImageIcon, HelpCircle, Home, Layout, Settings2 } from 'lucide-react';
 import { useFlowStore } from '../../stores/flowStore';
 import { useWorkflowExecution } from '../../hooks/useWorkflowExecution';
+import { ROUTES } from '../../routes/config';
 
 interface ToolbarProps {
   onShowShortcuts?: () => void;
@@ -85,7 +86,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => navigate('/')}
+              onClick={() => navigate(ROUTES.HOME)}
               className="gap-1.5 hover:bg-accent/50 hover:scale-105 active:scale-95 transition-all duration-200 focus:ring-2 focus:ring-primary focus:ring-offset-2"
             >
               <Home className="w-4 h-4 transition-transform duration-200 group-hover:scale-110" />
@@ -104,7 +105,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({ onShowShortcuts }) => {
                 if (presetId) {
                   localStorage.setItem('last-preset-id', presetId);
                 }
-                navigate('/gallery');
+                navigate(ROUTES.GALLERY);
               }}
               className="gap-1.5 hover:bg-accent/50 hover:scale-105 active:scale-95 transition-all duration-200 focus:ring-2 focus:ring-primary focus:ring-offset-2"
             >

@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ROUTES } from '../routes/config';
 import { Search, Star, Sparkles, ArrowRight, Grid, List, ChevronLeft, ChevronRight, Heart, ArrowLeft, CheckCircle2, ChevronRight as ChevronRightIcon } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { apiClient } from '../services/api';
@@ -33,7 +34,7 @@ export const WorkflowSelector: React.FC = () => {
     const checkpoint = sessionStorage.getItem('selectedCheckpoint');
     if (!checkpoint) {
       // No model selected, redirect to model selector
-      navigate('/models', { replace: true });
+      navigate(ROUTES.MODELS, { replace: true });
       return;
     }
     setSelectedCheckpoint(checkpoint);
@@ -142,10 +143,10 @@ export const WorkflowSelector: React.FC = () => {
   const handleSelectPreset = (presetId: string) => {
     if (!selectedCheckpoint) {
       toast.error('Please select a model first');
-      navigate('/models', { replace: true });
+      navigate(ROUTES.MODELS, { replace: true });
       return;
     }
-    navigate(`/editor?preset=${presetId}&checkpoint=${encodeURIComponent(selectedCheckpoint)}`);
+    navigate(`${ROUTES.EDITOR}?preset=${presetId}&checkpoint=${encodeURIComponent(selectedCheckpoint)}`);
   };
 
   const handleChangeModel = () => {

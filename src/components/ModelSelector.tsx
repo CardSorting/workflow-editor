@@ -51,6 +51,8 @@ const toggleFavorite = (checkpoint: string): Set<string> => {
   return favorites;
 };
 
+import { ROUTES } from '../routes/config';
+
 export const ModelSelector: React.FC = () => {
   const navigate = useNavigate();
   const [checkpoints, setCheckpoints] = useState<string[]>([]);
@@ -226,7 +228,7 @@ export const ModelSelector: React.FC = () => {
 
     // Navigate directly to editor with simple preset
     setTimeout(() => {
-      navigate(`/editor?preset=simple&checkpoint=${encodeURIComponent(checkpoint)}&mode=form`);
+      navigate(`${ROUTES.EDITOR}?preset=simple&checkpoint=${encodeURIComponent(checkpoint)}&mode=form`);
     }, 150);
   };
 

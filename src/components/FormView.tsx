@@ -6,6 +6,7 @@ import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useFlowStore } from '../stores/flowStore';
 import { useGalleryStore } from '../stores/galleryStore';
+import { ROUTES } from '../routes/config';
 import { FormField } from './ui/FormField';
 import { Textarea } from './ui/Textarea';
 import { NumericInput } from './ui/NumericInput';
@@ -138,7 +139,7 @@ export const FormView: React.FC = () => {
 
                 <div className="flex flex-col sm:flex-row gap-4 w-full max-w-md">
                     <button
-                        onClick={() => navigate('/editor?preset=simple')}
+                        onClick={() => navigate(`${ROUTES.EDITOR}?preset=simple`)}
                         className="flex-1 group relative overflow-hidden rounded-2xl bg-primary p-px focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
                     >
                         <div className="relative h-full bg-primary/10 group-hover:bg-primary/20 transition-colors rounded-[15px] p-6 flex flex-col items-center text-center gap-3 backdrop-blur-sm">
@@ -153,7 +154,7 @@ export const FormView: React.FC = () => {
                     </button>
 
                     <button
-                        onClick={() => navigate('/templates')}
+                        onClick={() => navigate(ROUTES.TEMPLATES)}
                         className="flex-1 group relative overflow-hidden rounded-2xl bg-border p-px focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 hover:bg-primary/20 transition-colors"
                     >
                         <div className="relative h-full bg-card group-hover:bg-card/80 transition-colors rounded-[15px] p-6 flex flex-col items-center text-center gap-3">
@@ -188,7 +189,7 @@ export const FormView: React.FC = () => {
                             {/* Batch Mode Toggle */}
                             {/* Batch Mode Toggle which navigates to new route */}
                             <button
-                                onClick={() => navigate('/batch')}
+                                onClick={() => navigate(ROUTES.BATCH)}
                                 className="group relative flex items-center gap-2.5 px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all bg-black text-white hover:shadow-[0_0_20px_rgba(var(--primary-rgb),0.3)] border border-white/10 hover:border-primary/50 overflow-hidden"
                             >
                                 <div className="absolute inset-0 bg-gradient-to-r from-primary/20 to-indigo-600/20 opacity-0 group-hover:opacity-100 transition-opacity" />

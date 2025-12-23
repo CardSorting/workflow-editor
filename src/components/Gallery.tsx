@@ -9,8 +9,9 @@ import { useGalleryStore, type GalleryImage } from '../stores/galleryStore';
 import {
   X, Download, Trash2, Image as ImageIcon, Calendar, Clock, ArrowLeft,
   Search, Grid3x3, List, SortAsc, ChevronRight,
-  Eye, FileImage
+  Eye, FileImage, RefreshCw, Filter, Layout, Maximize2, Share2, ChevronLeft
 } from 'lucide-react';
+import { ROUTES } from '../routes/config';
 import { Button } from './ui/Button';
 import { ParameterDisplay } from './ParameterDisplay';
 import { SyncStatusBadge } from './SyncStatusBadge';
@@ -245,9 +246,9 @@ export const Gallery: React.FC = () => {
               onClick={() => {
                 const lastPresetId = localStorage.getItem('last-preset-id');
                 if (lastPresetId) {
-                  navigate(`/editor?preset=${lastPresetId}`);
+                  navigate(`${ROUTES.EDITOR}?preset=${lastPresetId}`);
                 } else {
-                  navigate('/');
+                  navigate(ROUTES.HOME);
                 }
               }}
               className="gap-1.5 sm:gap-2 shrink-0"

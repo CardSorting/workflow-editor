@@ -38,6 +38,7 @@ import { FormView } from './FormView';
 import { PropertiesPanel } from './panels/PropertiesPanel';
 import type { ComfyNodeData } from '../types/comfyui';
 import type { VisualWorkflow } from '../types/comfyui';
+import { ROUTES } from '../routes/config';
 
 type ComfyNodeType = Node<ComfyNodeData>;
 
@@ -394,7 +395,7 @@ const EditorContent: React.FC = () => {
 
                     <div className="flex gap-4 w-full">
                       <button
-                        onClick={() => navigate('/editor?preset=simple')}
+                        onClick={() => navigate(`${ROUTES.EDITOR}?preset=simple`)}
                         className="flex-1 group relative overflow-hidden rounded-xl bg-primary shadow-lg hover:shadow-primary/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
                       >
                         <div className="relative h-full p-4 flex flex-col items-center text-center gap-2">
@@ -405,7 +406,7 @@ const EditorContent: React.FC = () => {
                       </button>
 
                       <button
-                        onClick={() => navigate('/templates')}
+                        onClick={() => navigate(ROUTES.TEMPLATES)}
                         className="flex-1 group relative overflow-hidden rounded-xl bg-card border border-border/50 shadow-sm hover:shadow-md transition-all hover:scale-[1.02] active:scale-[0.98]"
                       >
                         <div className="relative h-full p-4 flex flex-col items-center text-center gap-2">

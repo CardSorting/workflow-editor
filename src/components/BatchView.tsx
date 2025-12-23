@@ -15,6 +15,7 @@ import {
     Box,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { ROUTES } from '../routes/config';
 
 export const BatchView: React.FC = () => {
     const { nodes } = useFlowStore();
@@ -199,7 +200,7 @@ export const BatchView: React.FC = () => {
 
                 <div className="flex items-center gap-4">
                     <button
-                        onClick={() => navigate('/editor')}
+                        onClick={() => navigate(ROUTES.EDITOR)}
                         className="text-[10px] font-bold text-white/40 hover:text-white transition-colors flex items-center gap-2 px-4 py-2 rounded-xl hover:bg-white/5 border border-transparent hover:border-white/10"
                     >
                         Exit Engine
@@ -288,7 +289,7 @@ export const BatchView: React.FC = () => {
                                 </div>
                             ))}
                             <button
-                                onClick={() => navigate('/gallery')}
+                                onClick={() => navigate(ROUTES.GALLERY)}
                                 className="h-full aspect-square rounded-xl border border-dashed border-white/10 flex flex-col items-center justify-center gap-2 text-white/20 hover:text-primary hover:border-primary/50 transition-all hover:bg-primary/5 shrink-0"
                             >
                                 <Grid className="w-6 h-6" />
