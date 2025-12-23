@@ -189,10 +189,11 @@ export const FormView: React.FC = () => {
                             {/* Batch Mode Toggle which navigates to new route */}
                             <button
                                 onClick={() => navigate('/batch')}
-                                className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground`}
+                                className="group relative flex items-center gap-2.5 px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all bg-black text-white hover:shadow-[0_0_20px_rgba(var(--primary-rgb),0.3)] border border-white/10 hover:border-primary/50 overflow-hidden"
                             >
-                                <Zap className="w-3 h-3" />
-                                Open Batch Engine
+                                <div className="absolute inset-0 bg-gradient-to-r from-primary/20 to-indigo-600/20 opacity-0 group-hover:opacity-100 transition-opacity" />
+                                <Zap className="w-3.5 h-3.5 text-primary fill-current group-hover:scale-110 transition-transform" />
+                                <span className="relative z-10">Open Batch Engine</span>
                             </button>
                         </div>
                         <h1 className="text-4xl lg:text-5xl font-black tracking-tight text-foreground leading-[1.1]">
