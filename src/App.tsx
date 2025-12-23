@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
+import { BatchView } from './components/BatchView';
 import { Editor } from './components/Editor';
 import { Gallery } from './components/Gallery';
 import { WorkflowSelector } from './components/WorkflowSelector';
@@ -24,6 +25,7 @@ function AnimatedRoutes() {
             <Route path="/templates" element={<WorkflowSelector />} />
             <Route path="/" element={<Navigate to="/models" replace />} />
             <Route path="/editor" element={<Editor />} />
+            <Route path="/batch" element={<BatchView />} />
             <Route path="/gallery" element={<Gallery />} />
 
             {/* Catch all - redirect to models */}

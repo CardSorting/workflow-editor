@@ -24,7 +24,8 @@ export const useWorkflowExecution = () => {
             }>;
         }>,
         promptId?: string,
-        executionTime?: number
+        executionTime?: number,
+        targetExecutionId?: string
     ) => {
         let imageCount = 0;
         const galleryImages: Array<{
@@ -98,13 +99,17 @@ export const useWorkflowExecution = () => {
         });
 
         if (galleryImages.length > 0) {
-            const executionId = addExecution({
-                workflowName: undefined,
-                images: [],
-                promptId: promptId,
-                status: 'completed',
-                executionTime: executionTime,
-            });
+            let executionId = targetExecutionId;
+
+            if (!executionId) {
+                executionId = addExecution({
+                    workflowName: undefined,
+                    images: [],
+                    promptId: promptId,
+                    status: 'completed',
+                    executionTime: executionTime,
+                });
+            }
 
             addImagesToExecution(executionId, galleryImages);
         }
@@ -118,6 +123,39 @@ export const useWorkflowExecution = () => {
             toast.success('Workflow executed successfully!', 4000);
         }
     }, [nodes, updateNodeData, addExecution, addImagesToExecution, toast]);
+
+    const monitorTask = useCallback(async (taskId: string, targetExecutionId?: string) => {
+        try {
+            const polledResult = await apiClient.pollTaskStatus(
+                taskId,
+                3000,
+                300,
+                (status) => {
+                    if (status.message) toast.info(status.message, 3000);
+                }
+            );
+
+            const polledB2Uploads = polledResult.execution?.b2_uploads;
+            const images = polledResult.images;
+
+            if (polledB2Uploads) {
+                await processExecutionImages(polledB2Uploads, polledResult.prompt_id, polledResult.execution?.execution_time, targetExecutionId);
+            } else if (images && Array.isArray(images)) {
+                const convertedUploads: Record<string, any> = {};
+                images.forEach((img: any) => {
+                    const nid = img.node_id || '9';
+                    if (!convertedUploads[nid]) convertedUploads[nid] = { type: 'images', uploads: [] };
+                    convertedUploads[nid].uploads.push(img);
+                });
+                await processExecutionImages(convertedUploads, polledResult.prompt_id, polledResult.execution?.execution_time, targetExecutionId);
+            } else {
+                toast.success('Task finished successfully!');
+            }
+        } catch (error) {
+            console.error(`Task ${taskId} failed:`, error);
+            toast.error(`Task failed: ${formatErrorMessage(error)}`);
+        }
+    }, [processExecutionImages, toast]);
 
     const handleExecute = useCallback(async () => {
         try {
@@ -178,32 +216,9 @@ export const useWorkflowExecution = () => {
             const executionTime = executionData?.execution_time;
 
             if ('task_id' in taskResult && taskResult.task_id && executionStatus !== 'completed') {
-                const polledResult = await apiClient.pollTaskStatus(
-                    taskResult.task_id,
-                    2000,
-                    300,
-                    (status) => {
-                        if (status.message) toast.info(status.message, 3000);
-                    }
-                );
-
-                const polledB2Uploads = polledResult.execution?.b2_uploads;
-                const images = polledResult.images;
-
-                if (polledB2Uploads) {
-                    await processExecutionImages(polledB2Uploads, polledResult.prompt_id, polledResult.execution?.execution_time);
-                } else if (images && Array.isArray(images)) {
-                    const convertedUploads: Record<string, any> = {};
-                    images.forEach((img: any) => {
-                        const nid = img.node_id || '9';
-                        if (!convertedUploads[nid]) convertedUploads[nid] = { type: 'images', uploads: [] };
-                        convertedUploads[nid].uploads.push(img);
-                    });
-                    await processExecutionImages(convertedUploads, polledResult.prompt_id, polledResult.execution?.execution_time);
-                } else {
-                    toast.success('Workflow executed successfully!');
-                }
+                await monitorTask(taskResult.task_id);
             } else {
+                // Immediate completion (cached or fast)
                 if (executionStatus === 'completed' && b2Uploads) {
                     await processExecutionImages(b2Uploads, promptId, executionTime);
                 } else if (executionStatus === 'completed') {
@@ -218,7 +233,7 @@ export const useWorkflowExecution = () => {
         } finally {
             setIsExecuting(false);
         }
-    }, [nodes, edges, setIsExecuting, toast, processExecutionImages]);
+    }, [nodes, edges, setIsExecuting, toast, processExecutionImages, monitorTask]);
 
     const handleRunBatch = useCallback(async (batchData: any) => {
         try {
@@ -252,13 +267,67 @@ export const useWorkflowExecution = () => {
 
             const result = await apiClient.executeBatchWorkflow(visualWorkflow, batchData);
             toast.success(result.message);
+
+            // Monitor all tasks concurrently
+            // Monitor tasks with concurrency limit
+            if (result.tasks && Array.isArray(result.tasks)) {
+                // Create a single parent execution for this batch
+                const batchExecutionId = addExecution({
+                    workflowName: `Batch Run (${result.tasks.length} tasks)`,
+                    images: [],
+                    status: 'completed',
+                    executionTime: 0,
+                });
+
+                const CONCURRENCY_LIMIT = 3;
+                const tasks = result.tasks;
+                const totalTasks = tasks.length;
+                let completedCount = 0;
+
+                // Track progress toast
+                let progressToastId = toast.info(`Batch progress: 0/${totalTasks} tasks processed`, 10000);
+
+                // Helper to chunk active promises
+                const activePromises: Promise<void>[] = [];
+
+                for (const task of tasks) {
+                    // Create task promise
+                    const p = monitorTask(task.task_id, batchExecutionId).then(() => {
+                        completedCount++;
+                        // Update progress
+                        useToastStore.getState().removeToast(progressToastId);
+                        progressToastId = useToastStore.getState().addToast(
+                            `Batch progress: ${completedCount}/${totalTasks} tasks processed`,
+                            'info',
+                            10000
+                        );
+
+                        // Remove self from active pool when done
+                        activePromises.splice(activePromises.indexOf(p), 1);
+                    });
+
+                    activePromises.push(p);
+
+                    // If limit reached, wait for at least one to finish
+                    if (activePromises.length >= CONCURRENCY_LIMIT) {
+                        await Promise.race(activePromises);
+                    }
+                }
+
+                // Wait for remaining
+                await Promise.all(activePromises);
+
+                useToastStore.getState().removeToast(progressToastId);
+                toast.success("Batch processing complete!");
+            }
+
         } catch (error) {
             console.error('Batch failed:', error);
             toast.error('Failed to process batch: ' + (error instanceof Error ? error.message : String(error)));
         } finally {
             setIsExecuting(false);
         }
-    }, [nodes, edges, setIsExecuting, toast]);
+    }, [nodes, edges, setIsExecuting, toast, monitorTask]);
 
     return {
         handleExecute,
